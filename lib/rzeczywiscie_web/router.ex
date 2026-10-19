@@ -7,7 +7,10 @@ defmodule RzeczywiscieWeb.Router do
     plug :fetch_live_flash
     plug :put_root_layout, html: {RzeczywiscieWeb.Layouts, :root}
     plug :protect_from_forgery
-    plug :put_secure_browser_headers
+    # Framable only by the zaur.app portfolio, which shows the site live.
+    plug :put_secure_browser_headers, %{
+      "content-security-policy" => "base-uri 'self'; frame-ancestors 'self' https://zaur.app;"
+    }
   end
 
   pipeline :api do

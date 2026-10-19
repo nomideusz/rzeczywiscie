@@ -8,7 +8,11 @@ defmodule RzeczywiscieWeb.Endpoint do
     store: :cookie,
     key: "_rzeczywiscie_key",
     signing_salt: "a4IMSYZl",
-    same_site: "Lax"
+    # None + Partitioned so the LiveView socket keeps its session inside the
+    # zaur.app portfolio frame; forms are still guarded by the CSRF token.
+    same_site: "None",
+    secure: true,
+    extra: "Partitioned"
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
