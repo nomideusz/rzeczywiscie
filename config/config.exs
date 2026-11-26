@@ -36,7 +36,7 @@ config :rzeczywiscie, Rzeczywiscie.Mailer, adapter: Swoosh.Adapters.Local
 # on the local adapter and alert delivery is reported as :not_configured.
 config :rzeczywiscie, :mail,
   from: nil,
-  from_name: "Kruk.live",
+  from_name: "Kruk",
   alert_to: nil
 
 # Configure Oban

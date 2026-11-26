@@ -402,7 +402,7 @@ defmodule RzeczywiscieWeb.FriendsLive do
                     <div class="text-5xl mb-4">{@room.emoji}</div>
                     <h3 class="text-xl font-black uppercase mb-2 opacity-50">Nothing Here Yet</h3>
                     <p class="text-sm opacity-40 mb-4">Share the first photo or note in this room!</p>
-                    <p class="text-xs font-mono opacity-30">kruk.live/friends/{@room.code}</p>
+                    <p class="text-xs font-mono opacity-30">kruk.zaur.app/friends/{@room.code}</p>
                   </div>
                 <% true -> %>
                 <div class="columns-2 sm:columns-3 gap-3 space-y-3" id="items-grid" phx-update="stream" phx-hook="PhotoGrid">
@@ -952,7 +952,7 @@ defmodule RzeczywiscieWeb.FriendsLive do
                   <span class="text-xl">{@room.emoji}</span>
                   <span>{@room.name || @room.code}</span>
                 </div>
-                <div class="text-xs font-mono opacity-40 mt-1">kruk.live/friends/{@room.code}</div>
+                <div class="text-xs font-mono opacity-40 mt-1">kruk.zaur.app/friends/{@room.code}</div>
               </div>
 
               <!-- Join Room -->

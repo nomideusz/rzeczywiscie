@@ -46,13 +46,13 @@ defmodule Rzeczywiscie.Alerts.AlertEmail do
     new()
     |> to(to)
     |> from(Alerts.mail_sender())
-    |> subject("Kruk.live: alert test")
+    |> subject("Kruk: alert test")
     |> text_body(
-      "This is a test of the Kruk.live alert mail path.\n\n" <>
+      "This is a test of the Kruk alert mail path.\n\n" <>
         text_body(alert, properties, 0)
     )
     |> html_body(
-      "<p style=\"font-family:system-ui,sans-serif;font-size:14px\">This is a test of the Kruk.live alert mail path.</p>" <>
+      "<p style=\"font-family:system-ui,sans-serif;font-size:14px\">This is a test of the Kruk alert mail path.</p>" <>
         html_body(alert, properties, 0)
     )
   end
@@ -122,7 +122,7 @@ defmodule Rzeczywiscie.Alerts.AlertEmail do
       #{rows}
       #{remaining_note}
       <p style="font-size:12px;margin:24px 0 0;padding-top:12px;border-top:1px solid #ddd">
-        <a href="#{escape(site_url())}/real-estate" style="color:#111">See every listing on Kruk.live</a>
+        <a href="#{escape(site_url())}/real-estate" style="color:#111">See every listing on Kruk</a>
       </p>
     </div>
     """
@@ -294,6 +294,6 @@ defmodule Rzeczywiscie.Alerts.AlertEmail do
   defp site_url do
     RzeczywiscieWeb.Endpoint.url()
   rescue
-    _ -> "https://kruk.live"
+    _ -> "https://kruk.zaur.app"
   end
 end

@@ -329,7 +329,7 @@ defmodule Rzeczywiscie.Alerts do
   def alert_recipient, do: mail_config(:alert_to) || mail_config(:from)
 
   @doc "The From address alerts are sent as, as a `{name, address}` pair."
-  def mail_sender, do: {mail_config(:from_name) || "Kruk.live", mail_config(:from)}
+  def mail_sender, do: {mail_config(:from_name) || "Kruk", mail_config(:from)}
 
   @doc """
   Send a sample digest to the configured recipient, using whatever listings are

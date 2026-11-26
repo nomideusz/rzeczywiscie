@@ -144,7 +144,7 @@ defmodule Rzeczywiscie.AlertsTest do
       assert_email_sent(fn email ->
         assert email.subject == "Rzeszów flats: 1 new listing"
         assert email.to == [{"", "owner@example.test"}]
-        assert email.from == {"Kruk.live", "alerts@example.test"}
+        assert email.from == {"Kruk", "alerts@example.test"}
         assert email.text_body =~ "Nowe mieszkanie"
         assert email.html_body =~ "Nowe mieszkanie"
       end)

@@ -134,7 +134,7 @@ end
 #     MAIL_SMTP_USERNAME=noreply@zaur.app
 #     MAIL_SMTP_PASSWORD=…            # register's INVITE_SMTP_PASSWORD
 #     MAIL_FROM=noreply@zaur.app      # Stalwart only sends as the signed-in account
-#     MAIL_FROM_NAME=Kruk.live
+#     MAIL_FROM_NAME=Kruk
 #     ALERT_EMAIL_TO=bartek@zaur.app  # where alert digests are delivered
 #
 # With MAIL_SMTP_HOST unset the mailer stays on the local (no-op) adapter and
@@ -187,7 +187,7 @@ if smtp_host not in [nil, ""] do
 
   config :rzeczywiscie, :mail,
     from: System.get_env("MAIL_FROM") || System.get_env("MAIL_SMTP_USERNAME"),
-    from_name: System.get_env("MAIL_FROM_NAME") || "Kruk.live",
+    from_name: System.get_env("MAIL_FROM_NAME") || "Kruk",
     alert_to: System.get_env("ALERT_EMAIL_TO") || System.get_env("MAIL_FROM")
 end
 

@@ -362,7 +362,7 @@ defmodule RzeczywiscieWeb.Layouts do
         </div>
         <!-- Copyright bar -->
         <div class="pt-8 border-t-2 border-base-content text-xs uppercase tracking-widest font-bold opacity-50">
-          © <%= Date.utc_today().year %> Kruk.live
+          © <%= Date.utc_today().year %> Kruk
         </div>
       </div>
     </footer>

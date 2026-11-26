@@ -26,7 +26,7 @@ config :rzeczywiscie, Rzeczywiscie.Mailer, adapter: Swoosh.Adapters.Test
 # Alerts consider mail configured when a from address and a recipient exist
 config :rzeczywiscie, :mail,
   from: "alerts@example.test",
-  from_name: "Kruk.live",
+  from_name: "Kruk",
   alert_to: "owner@example.test"
 
 # Disable Oban plugins and cron during tests
