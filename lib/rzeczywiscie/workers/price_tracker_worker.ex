@@ -57,7 +57,7 @@ defmodule Rzeczywiscie.Workers.PriceTrackerWorker do
       else
         # Check if price changed
         if Decimal.compare(property.price, last_price_record.price) != :eq do
-          case RealEstate.track_price_change(property, property.price) do
+          case RealEstate.track_price_change(%{property | price: last_price_record.price}, property.price) do
             {:ok, :no_change} ->
               :ok
 

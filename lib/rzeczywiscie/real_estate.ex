@@ -4,6 +4,7 @@ defmodule Rzeczywiscie.RealEstate do
   """
 
   import Ecto.Query, warn: false
+  require Logger
   alias Rzeczywiscie.Repo
   alias Rzeczywiscie.RealEstate.Property
   alias Rzeczywiscie.RealEstate.Voivodeships
@@ -275,9 +276,40 @@ defmodule Rzeczywiscie.RealEstate do
         Logger.info("Updating existing property: ID #{property.id}, external_id: #{attrs.external_id}")
         # Also auto-geocode existing properties if they don't have coordinates
         attrs = if is_nil(property.latitude), do: maybe_auto_geocode(attrs), else: attrs
-        update_property(property, attrs)
+        update_property(property, hold_unlikely_price(property, attrs))
     end
   end
+
+  # Portals now and then report a price far from the real one and correct it by
+  # the next visit. A price less than half or more than double the saved one is
+  # therefore kept aside, and saved only when a later scrape reports it again.
+  @confirm_price_after_seconds 3600
+
+  defp hold_unlikely_price(%Property{price: old} = property, %{price: new} = attrs)
+       when not is_nil(old) and not is_nil(new) do
+    ratio = Decimal.to_float(new) / max(Decimal.to_float(old), 0.01)
+
+    if ratio >= 0.5 and ratio <= 2 do
+      attrs
+    else
+      now = System.system_time(:second)
+      price = new |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+      case (property.raw_data || %{})["unconfirmed_price"] do
+        %{"price" => ^price, "since" => since} when now - since >= @confirm_price_after_seconds ->
+          attrs
+
+        held ->
+          since = if held["price"] == price, do: held["since"], else: now
+          Logger.warning("Property ##{property.id}: unlikely price #{price} (saved: #{old}), waiting for a second scrape")
+
+          raw_data = Map.put(attrs[:raw_data] || %{}, "unconfirmed_price", %{"price" => price, "since" => since})
+          Map.merge(attrs, %{price: old, raw_data: raw_data})
+      end
+    end
+  end
+
+  defp hold_unlikely_price(_property, attrs), do: attrs
   
   # Automatically add coordinates from cached district data
   defp maybe_auto_geocode(attrs) do
@@ -345,13 +377,16 @@ defmodule Rzeczywiscie.RealEstate do
   Update a property and broadcast if changed.
   """
   def update_property(%Property{} = property, attrs) do
-    # Track price change before update
-    new_price = attrs[:price] || attrs["price"]
-    if new_price, do: track_price_change(property, new_price)
-    
-    property
-    |> Property.changeset(attrs)
-    |> Repo.update()
+    # Save and record the price change together: a history row without the saved
+    # price (or the other way round) shows up as a price drop that never happened
+    Repo.transaction(fn ->
+      with {:ok, updated} <- property |> Property.changeset(attrs) |> Repo.update(),
+           {:ok, _} <- track_price_change(property, updated.price) do
+        updated
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
     |> case do
       {:ok, updated_property} ->
         broadcast_property(updated_property, :property_updated)
@@ -838,7 +873,7 @@ defmodule Rzeczywiscie.RealEstate do
   def get_latest_price(property_id) do
     from(ph in PriceHistory,
       where: ph.property_id == ^property_id,
-      order_by: [desc: ph.detected_at],
+      order_by: [desc: ph.detected_at, desc: ph.id],
       limit: 1
     )
     |> Repo.one()
@@ -851,11 +886,12 @@ defmodule Rzeczywiscie.RealEstate do
   Scrapes sometimes read a wrong price and correct it at the next visit. That
   leaves a large fall in the history although nothing got cheaper, so a fall
   counts only while it is the last change. Falls of 70% or more are data errors.
+  Rows with a change of 0 are first sightings, or old repeats of the same price.
   """
   def current_price_drops(cutoff) do
     latest =
       from(ph in PriceHistory,
-        where: ph.detected_at >= ^cutoff,
+        where: ph.detected_at >= ^cutoff and ph.change_percentage != 0,
         distinct: ph.property_id,
         order_by: [asc: ph.property_id, desc: ph.detected_at, desc: ph.id]
       )
@@ -892,10 +928,13 @@ defmodule Rzeczywiscie.RealEstate do
   Called when a property is updated.
   """
   def track_price_change(%Property{} = property, new_price) do
-    if property.price && new_price && property.price != new_price do
+    # Decimal.equal?, because 430000.00 and 430000 are different structs
+    if property.price && new_price && not Decimal.equal?(property.price, new_price) do
       old_price = Decimal.to_float(property.price)
       new_price_float = Decimal.to_float(new_price)
-      change_pct = ((new_price_float - old_price) / old_price * 100) |> Decimal.from_float()
+
+      # The column holds at most 999.99; anything larger is a corrected error
+      change_pct = min((new_price_float - old_price) / old_price * 100, 999.99) |> Decimal.from_float()
 
       price_per_sqm =
         if property.area_sqm && Decimal.compare(property.area_sqm, 0) == :gt do
