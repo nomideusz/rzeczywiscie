@@ -15,6 +15,7 @@ defmodule Rzeczywiscie.Workers.OtodomScraperWorker do
     priority: 1
 
   require Logger
+  alias Rzeczywiscie.RealEstate
   alias Rzeczywiscie.RealEstate.Voivodeships
   alias Rzeczywiscie.Scrapers.OtodomScraper
 
@@ -38,6 +39,7 @@ defmodule Rzeczywiscie.Workers.OtodomScraperWorker do
          ) do
       {:ok, %{total: total, saved: saved}} ->
         Logger.info("Otodom scrape job completed: #{saved}/#{total} properties saved")
+        RealEstate.update_price_positions(only_missing: true)
         :ok
 
       {:error, reason} ->

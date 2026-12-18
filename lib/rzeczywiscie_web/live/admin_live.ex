@@ -703,12 +703,7 @@ defmodule RzeczywiscieWeb.AdminLive do
     
     # Price drops in last 7 days
     week_ago = DateTime.utc_now() |> DateTime.add(-7 * 24 * 3600, :second)
-    price_drops_7d = Repo.aggregate(
-      from(ph in Rzeczywiscie.RealEstate.PriceHistory,
-        where: ph.detected_at >= ^week_ago and ph.change_percentage < 0
-      ),
-      :count, :id
-    )
+    price_drops_7d = week_ago |> RealEstate.current_price_drops() |> Repo.aggregate(:count)
     
     # LLM stats
     llm_high_score = Repo.aggregate(

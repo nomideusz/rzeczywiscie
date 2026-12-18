@@ -749,8 +749,17 @@ defmodule Rzeczywiscie.RealEstate do
   listings; same outlier bounds as the stats page.
 
   Runs as one SQL pass per level - call it from a worker, not per request.
+
+  With `only_missing: true` it keeps existing values and fills in listings that
+  have none yet. Scrapers do this, so new listings don't wait for the full pass.
   """
-  def update_price_positions do
+  def update_price_positions(opts \\ []) do
+    # One transaction, so nobody sees the moment when all values are cleared
+    {:ok, result} = Repo.transaction(fn -> do_update_price_positions(opts) end, timeout: 60_000)
+    result
+  end
+
+  defp do_update_price_positions(opts) do
     # ponytail: no size buckets - zł/m² already normalizes size; add area
     # bands to the GROUP BY if medians prove too coarse
     bounds = """
@@ -759,10 +768,12 @@ defmodule Rzeczywiscie.RealEstate do
         OR (p.transaction_type = 'wynajem' AND p.price BETWEEN 300 AND 100000))
     """
 
-    {:ok, _} =
-      Repo.query(
-        "UPDATE properties SET price_vs_median = NULL, price_median_n = NULL WHERE active = true"
-      )
+    unless opts[:only_missing] do
+      {:ok, _} =
+        Repo.query(
+          "UPDATE properties SET price_vs_median = NULL, price_median_n = NULL WHERE active = true"
+        )
+    end
 
     update_for_level = fn location_col ->
       {:ok, %{num_rows: n}} =
@@ -834,32 +845,46 @@ defmodule Rzeczywiscie.RealEstate do
   end
 
   @doc """
+  Active listings joined (as `:drop`) with their latest price change, where that
+  change is a fall since `cutoff` and the listing still has the lower price.
+
+  Scrapes sometimes read a wrong price and correct it at the next visit. That
+  leaves a large fall in the history although nothing got cheaper, so a fall
+  counts only while it is the last change. Falls of 70% or more are data errors.
+  """
+  def current_price_drops(cutoff) do
+    latest =
+      from(ph in PriceHistory,
+        where: ph.detected_at >= ^cutoff,
+        distinct: ph.property_id,
+        order_by: [asc: ph.property_id, desc: ph.detected_at, desc: ph.id]
+      )
+
+    from(p in Property,
+      join: ph in subquery(latest),
+      as: :drop,
+      on: ph.property_id == p.id and ph.price == p.price,
+      where: p.active == true and ph.change_percentage < 0 and ph.change_percentage > -70
+    )
+  end
+
+  @doc """
   How much each of these properties got cheaper at its latest price change,
-  as `%{property_id => amount}`. Only changes from the last `days` count, and
-  drops of 70% or more are skipped as data errors.
+  as `%{property_id => amount}`. Only changes from the last `days` count.
   """
   def recent_price_drops(property_ids, days \\ 14) do
     cutoff = DateTime.add(DateTime.utc_now(), -days, :day)
 
-    from(ph in PriceHistory,
-      where: ph.property_id in ^property_ids and ph.detected_at >= ^cutoff and not is_nil(ph.change_percentage),
-      distinct: ph.property_id,
-      order_by: [asc: ph.property_id, desc: ph.detected_at],
-      select: {ph.property_id, ph.price, ph.change_percentage}
-    )
+    cutoff
+    |> current_price_drops()
+    |> where([p], p.id in ^property_ids)
+    |> select([p, drop: ph], {p.id, ph.price, ph.change_percentage})
     |> Repo.all()
-    |> Enum.flat_map(fn {id, price, change} ->
-      change = Decimal.to_float(change)
-
-      if change < 0 and change > -70 do
-        price = Decimal.to_float(price)
-        # change is (new - old) / old, so old is new / (1 + change)
-        [{id, round(price / (1 + change / 100) - price)}]
-      else
-        []
-      end
+    |> Map.new(fn {id, price, change} ->
+      price = Decimal.to_float(price)
+      # change is (new - old) / old, so old is new / (1 + change)
+      {id, round(price / (1 + Decimal.to_float(change) / 100) - price)}
     end)
-    |> Map.new()
   end
 
   @doc """
@@ -903,21 +928,14 @@ defmodule Rzeczywiscie.RealEstate do
     min_sale_price = Decimal.new("30000")   # Min 30k PLN for sale
     min_history_price = Decimal.new("500")  # History price should be reasonable
 
-    from(ph in PriceHistory,
-      join: p in Property,
-      on: ph.property_id == p.id,
-      where: p.active == true and 
-             not is_nil(p.price) and
-             not is_nil(p.transaction_type) and
+    from([p, drop: ph] in current_price_drops(cutoff),
+      where: not is_nil(p.transaction_type) and
              # Current price must meet minimum for transaction type
              ((p.transaction_type == "wynajem" and p.price >= ^min_rent_price) or
               (p.transaction_type == "sprzedaż" and p.price >= ^min_sale_price) or
               (p.transaction_type not in ["wynajem", "sprzedaż"] and p.price >= ^min_history_price)) and
              # History price should also be reasonable (not room counts like "2 zł")
-             ph.price >= ^min_history_price and
-             ph.detected_at >= ^cutoff and 
-             ph.change_percentage < 0 and
-             ph.change_percentage > -70,  # Filter out extreme drops (likely data errors)
+             ph.price >= ^min_history_price,
       order_by: [asc: ph.change_percentage],
       select: {p, ph}
     )

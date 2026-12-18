@@ -3,7 +3,7 @@ defmodule RzeczywiscieWeb.DealsLiveTest do
   import Phoenix.LiveViewTest
 
   alias Rzeczywiscie.RealEstate
-  alias Rzeczywiscie.RealEstate.{PriceHistory, Property}
+  alias Rzeczywiscie.RealEstate.{DealScorer, PriceHistory, Property}
   alias Rzeczywiscie.Repo
 
   setup do
@@ -52,6 +52,17 @@ defmodule RzeczywiscieWeb.DealsLiveTest do
       detected_at: DateTime.utc_now() |> DateTime.add(-days_ago, :day) |> DateTime.truncate(:second)
     })
   end
+
+  defp misread_row(property, price, pct) do
+    %PriceHistory{
+      property_id: property.id,
+      price: Decimal.new(price),
+      currency: "PLN",
+      change_percentage: Decimal.from_float(pct)
+    }
+  end
+
+  defp hours_ago(n), do: DateTime.utc_now() |> DateTime.add(-n, :hour) |> DateTime.truncate(:second)
 
   test "old addresses lead to the Deals page", %{conn: conn} do
     assert redirected_to(get(conn, "/hot-deals")) == "/deals"
@@ -108,6 +119,60 @@ defmodule RzeczywiscieWeb.DealsLiveTest do
     html = render(view)
     assert html =~ "−10.0%"
     assert html =~ "500\u00A0000\u00A0zł"
+  end
+
+  test "a price that went back up is no drop", %{conn: conn} do
+    misread = insert(%{title: "Misread flat", price: Decimal.new(430_000)})
+    Repo.insert!(%PriceHistory{misread_row(misread, 138_000, -67.9) | detected_at: hours_ago(5)})
+    Repo.insert!(%PriceHistory{misread_row(misread, 430_000, 211.6) | detected_at: hours_ago(2)})
+
+    # The correction itself can be missing from the history
+    unrecorded = insert(%{title: "Unrecorded flat", price: Decimal.new(430_000)})
+    Repo.insert!(%PriceHistory{misread_row(unrecorded, 138_000, -67.9) | detected_at: hours_ago(5)})
+
+    {:ok, view, _html} = live(conn, "/deals?view=drops")
+    html = render(view)
+    refute html =~ "Misread flat"
+    refute html =~ "Unrecorded flat"
+    assert RealEstate.get_properties_with_price_drops(7) == []
+    assert RealEstate.recent_price_drops([misread.id, unrecorded.id]) == %{}
+
+    score = DealScorer.score_property(misread)
+    assert score.scores.price_drop == 0
+  end
+
+  test "scored deals and drops stay in Kraków, and so do the averages", %{conn: conn} do
+    old_town = %{district: "Stare Miasto", price: Decimal.new(1_000_000)}
+    for _ <- 1..4, do: insert(old_town)
+    insert(Map.merge(old_town, %{title: "Kraków bargain", price: Decimal.new(500_000)}))
+    insert(Map.merge(old_town, %{title: "No city bargain", city: nil, price: Decimal.new(500_000)}))
+
+    elsewhere = %{title: "Wrocław bargain", city: "Wrocław", voivodeship: "dolnośląskie", price: Decimal.new(100_000)}
+    old_town |> Map.merge(elsewhere) |> insert() |> price_change(-10.0, 1)
+
+    {:ok, view, _html} = live(conn, "/deals")
+    html = render(view)
+    assert html =~ "Kraków bargain"
+    assert html =~ "No city bargain"
+    refute html =~ "Wrocław bargain"
+    # (4 x 1 000 000 + 2 x 500 000) / 6
+    assert html =~ "833\u00A0333\u00A0zł"
+
+    {:ok, view, _html} = live(conn, "/deals?view=drops")
+    refute render(view) =~ "Wrocław bargain"
+  end
+
+  test "new listings get a median without resetting the others" do
+    for _ <- 1..10, do: insert(%{})
+    old = insert(%{price_vs_median: 99, price_median_n: 10})
+    new = insert(%{price: Decimal.new(400_000)})
+
+    RealEstate.update_price_positions(only_missing: true)
+    assert Repo.reload(new).price_vs_median == -20
+    assert Repo.reload(old).price_vs_median == 99
+
+    RealEstate.update_price_positions()
+    assert Repo.reload(old).price_vs_median == 0
   end
 
   test "recent_price_drops uses only the latest change, recent and believable" do

@@ -13,6 +13,7 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
   
   import Ecto.Query
   alias Rzeczywiscie.Repo
+  alias Rzeczywiscie.RealEstate
   alias Rzeczywiscie.RealEstate.{Property, PriceHistory}
   
   require Logger
@@ -41,6 +42,17 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     "Kurdwanów", "Wola Duchacka", "Kliny", "Podgórze Duchackie"
   ]
   
+  # Other cities have a "Stare Miasto" too, so the name alone isn't enough. Some
+  # Kraków listings name the district as their city, or give no city at all.
+  defp in_krakow do
+    dynamic(
+      [p],
+      p.district in ^@krakow_districts and
+        coalesce(p.voivodeship, "małopolskie") == "małopolskie" and
+        (is_nil(p.city) or p.city == "" or ilike(p.city, "Kraków%") or p.city in ^@krakow_districts)
+    )
+  end
+
   # Cache district rankings (refreshed on demand)
   @district_cache_ttl_seconds 3600  # 1 hour
   
@@ -171,7 +183,7 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     
     # Filter to Kraków districts only (excludes Wieliczka, Wadowice, Skawina, etc.)
     base_query = if krakow_only do
-      where(base_query, [p], p.district in ^@krakow_districts)
+      where(base_query, ^in_krakow())
     else
       base_query
     end
@@ -238,30 +250,22 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
   """
   def get_price_drops(days \\ 7, limit \\ 20) do
     cutoff = DateTime.utc_now() |> DateTime.add(-days * 24 * 3600, :second)
-    krakow_districts = @krakow_districts
-    
+
     # Use proper minimum prices by transaction type
     # For price drops, we need current price to be reasonable
     min_rent_price = Decimal.new(@min_price_rent)  # 200 PLN
     min_sale_price = Decimal.new(@min_price_sale)  # 30,000 PLN
     min_history_price = Decimal.new("500")  # History price should also be reasonable
     
-    from(ph in PriceHistory,
-      join: p in Property,
-      on: ph.property_id == p.id,
-      where: p.active == true and 
-             not is_nil(p.price) and
-             not is_nil(p.transaction_type) and
-             p.district in ^krakow_districts and  # Only Kraków properties
+    from([p, drop: ph] in RealEstate.current_price_drops(cutoff),
+      where: ^in_krakow(),  # Only Kraków properties
+      where: not is_nil(p.transaction_type) and
              # Current price must meet minimum for transaction type
              ((p.transaction_type == "wynajem" and p.price >= ^min_rent_price) or
               (p.transaction_type == "sprzedaż" and p.price >= ^min_sale_price) or
               (p.transaction_type not in ["wynajem", "sprzedaż"] and p.price >= ^min_history_price)) and
              # History price should also be reasonable
-             ph.price >= ^min_history_price and
-             ph.detected_at >= ^cutoff and 
-             ph.change_percentage < 0 and
-             ph.change_percentage > -70,  # Tighter filter: drops > 70% are likely errors
+             ph.price >= ^min_history_price,
       order_by: [asc: ph.change_percentage],
       limit: ^limit,
       select: {p, ph}
@@ -312,10 +316,10 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     end
     
     # Add district filter if available
-    query = if district && district != "" do
-      where(query, [p], p.district == ^district)
-    else
-      query
+    query = cond do
+      district in [nil, ""] -> query
+      district in @krakow_districts -> query |> where([p], p.district == ^district) |> where(^in_krakow())
+      true -> where(query, [p], p.district == ^district)
     end
     
     # Also filter out non-residential from context calculation
@@ -471,8 +475,9 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     # 3. Recent drop bonus: 0-5 pts
     recent_drop_score = if has_recent_drop, do: 5, else: 0
     
-    # Total: max 30 pts (increased from 25 to reflect importance)
-    drop_count_score + total_drop_score + recent_drop_score
+    # Total: max 30 pts (increased from 25 to reflect importance). A price that is
+    # back where it started, or higher, didn't drop: those falls were misreadings.
+    if total_drop_pct > 0, do: drop_count_score + total_drop_score + recent_drop_score, else: 0
   end
 
   # Strong urgency signals (rare, high intent)
@@ -530,20 +535,11 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     # Only count Kraków properties for consistency with Hot Deals
     cutoff = DateTime.utc_now() |> DateTime.add(-7 * 24 * 3600, :second)
     min_valid_price = Decimal.new("100")
-    krakow_districts = @krakow_districts
-    
-    price_drops = from(ph in PriceHistory,
-      join: p in Property,
-      on: ph.property_id == p.id,
-      where: p.active == true and 
-             not is_nil(p.price) and
-             p.price >= ^min_valid_price and
-             p.district in ^krakow_districts and
-             ph.price >= ^min_valid_price and
-             ph.detected_at >= ^cutoff and 
-             ph.change_percentage < -5 and
-             ph.change_percentage > -90,  # Exclude extreme drops (errors)
-      select: count(fragment("DISTINCT ?", p.id))
+
+    price_drops = from([p, drop: ph] in RealEstate.current_price_drops(cutoff),
+      where: ^in_krakow(),
+      where: p.price >= ^min_valid_price and ph.change_percentage < -5,
+      select: count(p.id)
     )
     |> Repo.one()
     
@@ -551,8 +547,8 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
     krakow_count = from(p in Property,
       where: p.active == true and 
              not is_nil(p.price) and
-             p.price >= ^min_valid_price and
-             p.district in ^krakow_districts,
+             p.price >= ^min_valid_price,
+      where: ^in_krakow(),
       select: count(p.id)
     )
     |> Repo.one()
@@ -597,8 +593,9 @@ defmodule Rzeczywiscie.RealEstate.DealScorer do
   defp calculate_district_rankings(transaction_type) do
     min_price = if transaction_type == "sprzedaż", do: @min_price_sale, else: @min_price_rent
     
-    # Get stats per district
+    # Get stats per district; a Kraków district counts only its Kraków listings
     stats = from(p in Property,
+      where: ^dynamic([p], p.district not in ^@krakow_districts or ^in_krakow()),
       where: p.active == true and
              not is_nil(p.district) and
              p.district != "" and

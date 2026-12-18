@@ -13,6 +13,7 @@ defmodule Rzeczywiscie.Workers.OlxScraperWorker do
   use Oban.Worker, queue: :scraper, max_attempts: 3
 
   require Logger
+  alias Rzeczywiscie.RealEstate
   alias Rzeczywiscie.RealEstate.Voivodeships
   alias Rzeczywiscie.Scrapers.OlxScraper
 
@@ -38,6 +39,7 @@ defmodule Rzeczywiscie.Workers.OlxScraperWorker do
          ) do
       {:ok, result} ->
         Logger.info("OlxScraperWorker completed: #{result.saved}/#{result.total} properties saved")
+        RealEstate.update_price_positions(only_missing: true)
         progress.("done — #{result.saved}/#{result.total} properties saved")
         :ok
 
