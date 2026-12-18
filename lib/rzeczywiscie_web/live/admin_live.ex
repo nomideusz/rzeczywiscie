@@ -5,7 +5,8 @@ defmodule RzeczywiscieWeb.AdminLive do
   """
   
   use RzeczywiscieWeb, :live_view
-  import RzeczywiscieWeb.Layouts
+  import RzeczywiscieWeb.Layouts, only: [app: 1]
+  import RzeczywiscieWeb.ListingComponents
   import Ecto.Query
   require Logger
   alias Rzeczywiscie.Alerts
@@ -25,6 +26,8 @@ defmodule RzeczywiscieWeb.AdminLive do
     
     socket =
       socket
+      |> assign(:page_title, "Admin, Kruk")
+      |> assign(:dev_routes, Application.get_env(:rzeczywiscie, :dev_routes, false))
       |> assign(:stats, get_stats())
       |> assign(:job_status, get_job_status())
       |> assign(:running_task, nil)
@@ -47,716 +50,371 @@ defmodule RzeczywiscieWeb.AdminLive do
   def render(assigns) do
     ~H"""
     <.app flash={@flash} current_path={@current_path}>
-    <div class="min-h-screen bg-base-200">
-      <!-- Header -->
-      <.property_page_header current_path={@current_path} title="System Status" subtitle="Automated monitoring & maintenance">
-        <:actions>
-          <button phx-click="refresh" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors cursor-pointer">
-            🔄 Refresh
-          </button>
-        </:actions>
-      </.property_page_header>
+      <h1 class="sr-only">Admin</h1>
 
-      <!-- Quick Stats -->
-      <div class="bg-base-100 border-b-2 border-base-content">
-        <div class="container mx-auto">
-          <div class="grid grid-cols-2 md:grid-cols-6 divide-x divide-base-content/30">
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-primary"><%= @stats.active %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Active Properties</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black"><%= @stats.olx %> / <%= @stats.otodom %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">OLX / Otodom</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-success"><%= @stats.geocoded_pct %>%</div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Geocoded</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-info"><%= @stats.llm_analyzed %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">LLM Analyzed</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class={"text-3xl font-black #{if @stats.stale > 0, do: "text-warning", else: "text-success"}"}><%= @stats.stale %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Stale (4d+)</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class={"text-3xl font-black #{if @stats.duplicates > 0, do: "text-error", else: "text-success"}"}><%= @stats.duplicates %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Duplicates</div>
-            </div>
-          </div>
+      <section class="k-bar is-plain" aria-label="Page">
+        <p class="k-count">Everything here runs by itself</p>
+        <div class="k-tools"><button type="button" class="k-btn" phx-click="refresh">Refresh</button></div>
+      </section>
+
+      <.section title="Status">
+        <dl class="k-figs">
+          <.fig lead label="Active listings" hint={"OLX #{group(@stats.olx)}, Otodom #{group(@stats.otodom)}"} value={group(@stats.active)} />
+          <.fig label="On the map" value={"#{@stats.geocoded_pct}%"} />
+          <.fig label="Read by AI" value={group(@stats.llm_analyzed)} />
+          <.fig label="Stale" hint="not seen for 4 days" value={group(@stats.stale)} />
+          <.fig label="Duplicates" value={group(@stats.duplicates)} />
+        </dl>
+      </.section>
+
+      <.section title="Automatic tasks">
+        <div class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr><th>Task</th><th>Runs</th><th>Now</th><th class="is-num">Last finished</th></tr>
+            </thead>
+            <tbody>
+              <tr :for={{task, runs, now, last} <- automatic_tasks(@stats, @job_status)}>
+                <td class="font-semibold whitespace-nowrap">{task}</td>
+                <td>{runs}</td>
+                <td>{now}</td>
+                <td class="is-num text-mid">{last && ago(last)}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+      </.section>
 
-      <div class="container mx-auto px-4 py-6">
-        <!-- Automation Status -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-gradient-to-r from-success/20 to-transparent">
-            <h2 class="text-sm font-bold uppercase tracking-wide">⚡ Automated Tasks</h2>
-            <p class="text-[10px] opacity-60">All tasks run automatically on schedule</p>
-          </div>
-          
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
-            <!-- Scraping -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">🌐 Scraping</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• OLX: every 6h (regular) + every 8h (enriched)</p>
-                <p>• Otodom: every 6h with enrichment</p>
-              </div>
-              <%= if @job_status.last_scrape do %>
-                <div class="mt-2 text-[10px] opacity-50">Last: <%= format_time_ago(@job_status.last_scrape) %></div>
-              <% end %>
-            </div>
-            
-            <!-- Geocoding -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">📍 Geocoding</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• Runs every hour</p>
-                <p>• <%= @stats.pending_geocode %> pending</p>
-              </div>
-              <%= if @job_status.last_geocode do %>
-                <div class="mt-2 text-[10px] opacity-50">Last: <%= format_time_ago(@job_status.last_geocode) %></div>
-              <% end %>
-            </div>
-            
-            <!-- LLM Analysis -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">🤖 LLM Analysis</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• Runs every 6h (30 properties)</p>
-                <p>• <%= @stats.pending_llm %> with descriptions pending</p>
-                <p>• <%= @stats.pending_jev %> with descriptions waiting for Jev</p>
-              </div>
-              <%= if @job_status.last_llm do %>
-                <div class="mt-2 text-[10px] opacity-50">Last: <%= format_time_ago(@job_status.last_llm) %></div>
-              <% end %>
-            </div>
-            
-            <!-- Price Tracking -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">📉 Price Tracking</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• Runs every 2 hours</p>
-                <p>• <%= @stats.price_drops_7d %> drops in last 7 days</p>
-              </div>
-            </div>
-            
-            <!-- Data Maintenance -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">🧹 Maintenance</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• Daily at 4 AM</p>
-                <p>• Dedup, fix types, backfill data</p>
-              </div>
-            </div>
-            
-            <!-- Cleanup -->
-            <div class="border border-base-content/20 p-4">
-              <div class="flex items-center justify-between mb-2">
-                <h3 class="font-bold text-sm">🗑️ Stale Cleanup</h3>
-                <span class="px-2 py-1 text-[10px] font-bold bg-success/20 text-success">AUTO</span>
-              </div>
-              <div class="text-xs space-y-1 opacity-70">
-                <p>• Daily at 5 AM</p>
-                <p>• Deactivates properties not seen in 4+ days</p>
-              </div>
-            </div>
-          </div>
-        </div>
+      <.section id="job-queue" title="Job queue">
+        <:note>Updates every 5 seconds.</:note>
+        <dl class="k-figs">
+          <.fig label="Running" value={queue_count(@queue, "executing")} />
+          <.fig label="Queued" value={queue_count(@queue, "available")} />
+          <.fig label="Scheduled" value={queue_count(@queue, "scheduled")} />
+          <.fig label="Retrying" value={queue_count(@queue, "retryable")} />
+          <.fig label="Given up" value={queue_count(@queue, "discarded")} />
+        </dl>
 
-        <!-- Job Queue (live, 5s refresh) -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-gradient-to-r from-info/20 to-transparent flex items-center justify-between">
-            <div>
-              <h2 class="text-sm font-bold uppercase tracking-wide">⏱️ Job Queue</h2>
-              <p class="text-[10px] opacity-60">Live — refreshes every 5s</p>
-            </div>
-            <div class="flex gap-2 text-[10px] font-bold uppercase">
-              <span class={"px-2 py-1 #{if queue_count(@queue, "executing") > 0, do: "bg-info/20 text-info", else: "bg-base-200 opacity-50"}"}>
-                ▶ <%= queue_count(@queue, "executing") %> running
-              </span>
-              <span class="px-2 py-1 bg-base-200 opacity-70"><%= queue_count(@queue, "available") %> queued</span>
-              <span class="px-2 py-1 bg-base-200 opacity-70"><%= queue_count(@queue, "scheduled") %> scheduled</span>
-              <span class={"px-2 py-1 #{if queue_count(@queue, "retryable") > 0, do: "bg-warning/20 text-warning", else: "bg-base-200 opacity-50"}"}>
-                <%= queue_count(@queue, "retryable") %> retryable
-              </span>
-              <span class={"px-2 py-1 #{if queue_count(@queue, "discarded") > 0, do: "bg-error/20 text-error", else: "bg-base-200 opacity-50"}"}>
-                <%= queue_count(@queue, "discarded") %> discarded
-              </span>
-            </div>
-          </div>
-
-          <%= if @queue.executing != [] do %>
-            <div class="p-4 border-b border-base-content/20">
-              <h3 class="text-[10px] font-bold uppercase tracking-wide opacity-60 mb-2">Running now</h3>
-              <div class="space-y-2">
-                <%= for job <- @queue.executing do %>
-                  <div class="flex flex-wrap items-center gap-3 text-xs border border-info/40 bg-info/5 px-3 py-2">
-                    <span class="font-bold"><%= short_worker(job.worker) %></span>
-                    <span class="opacity-50">queue: <%= job.queue %></span>
-                    <%= if job.args != %{} do %>
-                      <span class="font-mono text-[10px] opacity-70"><%= format_args(job.args) %></span>
-                    <% end %>
-                    <span class="ml-auto font-mono text-[10px]">
-                      ⏳ <%= job.running_for %>
-                      <%= if job.attempt > 1 do %>· attempt <%= job.attempt %>/<%= job.max_attempts %><% end %>
-                    </span>
-                    <%= if job.meta["progress"] do %>
-                      <div class="w-full font-mono text-[10px] text-info pt-1 border-t border-info/20">
-                        → <%= job.meta["progress"] %>
-                      </div>
-                    <% end %>
-                    <%= if job.retry_error do %>
-                      <div class="w-full font-mono text-[10px] text-warning pt-1 border-t border-warning/20">
-                        ⚠ previous attempt failed: <%= job.retry_error %>
-                      </div>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-
-          <%= if @queue.retryable != [] do %>
-            <div class="p-4 border-b border-base-content/20">
-              <h3 class="text-[10px] font-bold uppercase tracking-wide text-warning mb-2">Failing — waiting to retry</h3>
-              <div class="space-y-1">
-                <%= for job <- @queue.retryable do %>
-                  <div class="text-xs border border-warning/40 bg-warning/5 px-3 py-2">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="font-bold"><%= short_worker(job.worker) %></span>
-                      <%= if job.args != %{} do %>
-                        <span class="font-mono text-[10px] opacity-50"><%= format_args(job.args) %></span>
-                      <% end %>
-                      <span class="ml-auto font-mono text-[10px] opacity-60">
-                        attempt <%= job.attempt %>/<%= job.max_attempts %> · retry <%= job.retry_in %>
-                      </span>
-                    </div>
-                    <%= if job.last_error do %>
-                      <div class="font-mono text-[10px] text-warning pt-1">✗ <%= job.last_error %></div>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-
-          <%= if @queue.finished != [] do %>
-            <div class="p-4 border-b border-base-content/20">
-              <h3 class="text-[10px] font-bold uppercase tracking-wide opacity-60 mb-2">Recently finished</h3>
-              <div class="space-y-1">
-                <%= for job <- @queue.finished do %>
-                  <div class="flex flex-wrap items-center gap-2 text-xs py-1 border-b border-base-content/10">
-                    <span title={job.state}><%= if job.state == "completed", do: "✅", else: "❌" %></span>
-                    <span class="font-bold"><%= short_worker(job.worker) %></span>
-                    <%= if job.args != %{} do %>
-                      <span class="font-mono text-[10px] opacity-50"><%= format_args(job.args) %></span>
-                    <% end %>
-                    <%= if job.meta["progress"] do %>
-                      <span class="font-mono text-[10px] opacity-70 truncate max-w-md"><%= job.meta["progress"] %></span>
-                    <% end %>
-                    <span class="ml-auto font-mono text-[10px] opacity-40 whitespace-nowrap">
-                      <%= if job.took do %>took <%= job.took %> ·<% end %>
-                      <%= job.ago %>
-                    </span>
-                    <%= if job.fail_error do %>
-                      <div class="w-full font-mono text-[10px] text-error pt-1">✗ <%= job.fail_error %></div>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-
-          <div class="p-4">
-            <h3 class="text-[10px] font-bold uppercase tracking-wide opacity-60 mb-2">Upcoming cron runs</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
-              <%= for entry <- @cron_schedule do %>
-                <div class="flex items-center gap-2 text-xs py-1 border-b border-base-content/10">
-                  <span class="font-mono text-[10px] px-1.5 py-0.5 bg-base-200 whitespace-nowrap">
-                    <%= entry.eta %>
-                  </span>
-                  <span class="font-bold"><%= entry.worker %></span>
-                  <%= if entry.args != %{} do %>
-                    <span class="font-mono text-[10px] opacity-60 truncate"><%= format_args(entry.args) %></span>
-                  <% end %>
-                  <span class="ml-auto font-mono text-[10px] opacity-40 whitespace-nowrap">
-                    <%= Calendar.strftime(entry.next_at, "%H:%M UTC") %>
-                  </span>
-                </div>
-              <% end %>
-            </div>
-          </div>
-        </div>
-
-        <!-- Manual Actions (collapsed by default) -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <button 
-            phx-click="toggle_manual" 
-            class="w-full px-4 py-3 flex items-center justify-between hover:bg-base-200 transition-colors cursor-pointer"
-          >
-            <div>
-              <h2 class="text-sm font-bold uppercase tracking-wide">🔧 Manual Actions</h2>
-              <p class="text-[10px] opacity-60">Run tasks manually if needed</p>
-            </div>
-            <span class={"transition-transform #{if @show_manual, do: "rotate-180"}"}>▼</span>
-          </button>
-          
-          <%= if @show_manual do %>
-            <div class="border-t border-base-content/20 p-4">
-              <%= if @task_result do %>
-                <div class="mb-4 px-3 py-2 text-xs font-bold bg-success/20 text-success border border-success">
-                  ✔ <%= @task_result %>
-                </div>
-              <% end %>
-              
-              <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="scrape_olx"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-primary text-primary hover:bg-primary hover:text-primary-content"}"}
-                >
-                  <%= if @running_task == "scrape_olx", do: "⏳ Running...", else: "🌐 Scrape OLX" %>
-                </button>
-                
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="scrape_otodom"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-secondary text-secondary hover:bg-secondary hover:text-secondary-content"}"}
-                >
-                  <%= if @running_task == "scrape_otodom", do: "⏳ Running...", else: "🌐 Scrape Otodom" %>
-                </button>
-                
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="geocode"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-info text-info hover:bg-info hover:text-info-content"}"}
-                >
-                  <%= if @running_task == "geocode", do: "⏳ Running...", else: "📍 Geocode (50)" %>
-                </button>
-                
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="llm"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-accent text-accent hover:bg-accent hover:text-accent-content"}"}
-                >
-                  <%= if @running_task == "llm", do: "⏳ Running...", else: "🤖 LLM Analysis" %>
-                </button>
-
-                <button
-                  phx-click="run_task"
-                  phx-value-task="jev"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-accent text-accent hover:bg-accent hover:text-accent-content"}"}
-                >
-                  <%= if @running_task == "jev", do: "⏳ Running...", else: "🧪 Jev Analysis" %>
-                </button>
-                
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="maintenance"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-warning text-warning hover:bg-warning hover:text-warning-content"}"}
-                >
-                  <%= if @running_task == "maintenance", do: "⏳ Running...", else: "🧹 Maintenance" %>
-                </button>
-                
-                <button 
-                  phx-click="run_task" 
-                  phx-value-task="cleanup"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-error text-error hover:bg-error hover:text-error-content"}"}
-                >
-                  <%= if @running_task == "cleanup", do: "⏳ Running...", else: "🗑️ Mark Stale" %>
-                </button>
-
-                <button
-                  phx-click="run_task"
-                  phx-value-task="dedup"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-error text-error hover:bg-error hover:text-error-content"}"}
-                >
-                  <%= if @running_task == "dedup", do: "⏳ Running...", else: "🧬 Remove Duplicates" %>
-                </button>
-
-                <button
-                  phx-click="run_task"
-                  phx-value-task="fix_types"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-warning text-warning hover:bg-warning hover:text-warning-content"}"}
-                >
-                  <%= if @running_task == "fix_types", do: "⏳ Running...", else: "🏷️ Fix Sale/Rent Types" %>
-                </button>
-
-                <button
-                  phx-click="run_task"
-                  phx-value-task="clear_prices"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-warning text-warning hover:bg-warning hover:text-warning-content"}"}
-                >
-                  <%= if @running_task == "clear_prices", do: "⏳ Running...", else: "💸 Clear Bad Prices" %>
-                </button>
-
-                <button
-                  phx-click="run_task"
-                  phx-value-task="price_positions"
-                  disabled={@running_task != nil}
-                  class={"px-4 py-3 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-info text-info hover:bg-info hover:text-info-content"}"}
-                >
-                  <%= if @running_task == "price_positions", do: "⏳ Running...", else: "📊 Recompute Medians" %>
-                </button>
-              </div>
-              
-              <p class="mt-3 text-[10px] opacity-50">
-                These tasks are already scheduled. Only use manual triggers if you need immediate results.
+        <div :if={@queue.executing != []} class="mt-9">
+          <h3>Running now</h3>
+          <ul class="grid gap-3">
+            <li :for={job <- @queue.executing}>
+              <p class="flex flex-wrap items-baseline gap-x-3">
+                <b class="font-semibold">{short_worker(job.worker)}</b>
+                <span class="text-mid">queue {job.queue}</span>
+                <span class="text-mid">{format_args(job.args)}</span>
+                <span class="ml-auto">
+                  {job.running_for}<span :if={job.attempt > 1}>, attempt {job.attempt}/{job.max_attempts}</span>
+                </span>
               </p>
-            </div>
-          <% end %>
+              <p :if={job.meta["progress"]}>{job.meta["progress"]}</p>
+              <p :if={job.retry_error} class="break-words text-mid">The previous attempt failed: {job.retry_error}</p>
+            </li>
+          </ul>
         </div>
 
-        <!-- LLM Stats (if any analyzed) -->
-        <%= if @stats.llm_analyzed > 0 do %>
-          <div class="bg-base-100 border-2 border-base-content mb-6">
-            <div class="px-4 py-3 border-b-2 border-base-content bg-info/10">
-              <h2 class="text-sm font-bold uppercase tracking-wide">🤖 LLM Analysis Overview</h2>
-            </div>
-            <div class="p-4">
-              <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-                <div class="text-center">
-                  <div class="text-2xl font-black text-success"><%= @stats.llm_high_score %></div>
-                  <div class="text-[10px] font-bold uppercase opacity-60">Score 8+</div>
-                </div>
-                <div class="text-center">
-                  <div class="text-2xl font-black text-warning"><%= @stats.llm_motivated %></div>
-                  <div class="text-[10px] font-bold uppercase opacity-60">Very Motivated</div>
-                </div>
-                <div class="text-center">
-                  <div class="text-2xl font-black text-error"><%= @stats.llm_renovation %></div>
-                  <div class="text-[10px] font-bold uppercase opacity-60">Needs Renovation</div>
-                </div>
-                <div class="text-center">
-                  <div class="text-2xl font-black"><%= @stats.llm_avg_score %></div>
-                  <div class="text-[10px] font-bold uppercase opacity-60">Avg Score</div>
-                </div>
-                <div class="text-center">
-                  <a href="/llm-results" class="inline-block px-4 py-2 text-xs font-bold uppercase border-2 border-info text-info hover:bg-info hover:text-info-content transition-colors">
-                    View Results →
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        <% end %>
+        <div :if={@queue.retryable != []} class="mt-9">
+          <h3>Failing — waiting to retry</h3>
+          <ul class="grid gap-3">
+            <li :for={job <- @queue.retryable}>
+              <p class="flex flex-wrap items-baseline gap-x-3">
+                <.icon name="hero-exclamation-triangle-mini" class="size-4 self-center" />
+                <b class="font-semibold">{short_worker(job.worker)}</b>
+                <span class="text-mid">{format_args(job.args)}</span>
+                <span class="ml-auto">attempt {job.attempt}/{job.max_attempts}, retry {job.retry_in}</span>
+              </p>
+              <p :if={job.last_error} class="break-words">{job.last_error}</p>
+            </li>
+          </ul>
+        </div>
 
-        <!-- Email Alerts -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-base-200 flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-sm font-bold uppercase tracking-wide">📧 Email Alerts (<%= length(@alerts) %>)</h2>
-            <div class="flex items-center gap-3">
-              <%= if @mail_configured do %>
-                <span class="text-[10px] font-bold uppercase tracking-wide opacity-60">
-                  → <%= @alert_recipient %>
+        <div :if={@queue.finished != []} class="mt-9">
+          <h3>Recently finished</h3>
+          <ul class="grid gap-2">
+            <li :for={job <- @queue.finished}>
+              <p class="flex flex-wrap items-baseline gap-x-3">
+                <.icon
+                  name={if job.state == "completed", do: "hero-check-mini", else: "hero-exclamation-triangle-mini"}
+                  class="size-4 self-center"
+                />
+                <span class="sr-only">{job.state}</span>
+                <b class="font-semibold">{short_worker(job.worker)}</b>
+                <span class="text-mid">{format_args(job.args)}</span>
+                <span :if={job.meta["progress"]}>{job.meta["progress"]}</span>
+                <span class="ml-auto whitespace-nowrap text-mid">
+                  <span :if={job.took}>took {job.took}, </span>{job.ago}
                 </span>
-                <button
-                  phx-click="run_task"
-                  phx-value-task="alert_test"
-                  disabled={@running_task != nil}
-                  class={"px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-base-content hover:bg-base-content hover:text-base-100"}"}
-                >
-                  Send test
-                </button>
-                <button
-                  phx-click="run_task"
-                  phx-value-task="alerts"
-                  disabled={@running_task != nil}
-                  class={"px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @running_task != nil, do: "opacity-50 border-base-content/30", else: "border-primary text-primary hover:bg-primary hover:text-primary-content"}"}
-                >
-                  Run now
-                </button>
-              <% else %>
-                <span class="px-2 py-1 text-[10px] font-bold uppercase tracking-wide bg-warning/20 text-warning border border-warning">
-                  Mail not configured
-                </span>
-              <% end %>
-            </div>
+              </p>
+              <p :if={job.fail_error} class="break-words">{job.fail_error}</p>
+            </li>
+          </ul>
+        </div>
+
+        <div :if={@cron_schedule != []} class="mt-9">
+          <h3>Next runs</h3>
+          <table class="k-grid">
+            <tbody>
+              <tr :for={entry <- @cron_schedule}>
+                <td class="whitespace-nowrap">{entry.eta}</td>
+                <td><b class="font-semibold">{entry.worker}</b> <span class="text-mid">{format_args(entry.args)}</span></td>
+                <td class="is-num text-mid">{Calendar.strftime(entry.next_at, "%H:%M UTC")}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </.section>
+
+      <.section title="Run something now">
+        <:note>All of these already run on a schedule. Start one by hand only when you can't wait.</:note>
+        <button type="button" class="k-btn" phx-click="toggle_manual" aria-expanded={to_string(@show_manual)}>
+          {if @show_manual, do: "Hide tasks", else: "Show tasks"}
+          <.icon name="hero-chevron-down-mini" class={["size-5 transition-transform", @show_manual && "rotate-180"]} />
+        </button>
+        <div :if={@show_manual} class="mt-5">
+          <div class="flex flex-wrap gap-2">
+            <button
+              :for={{task, label} <- manual_tasks()}
+              type="button"
+              class="k-btn"
+              phx-click="run_task"
+              phx-value-task={task}
+              disabled={@running_task != nil}
+            >
+              {if @running_task == task, do: "#{label}, running", else: label}
+            </button>
           </div>
+          <p :if={@task_result} class="mt-5 flex items-center gap-2 font-semibold" role="status">
+            <.icon name="hero-check-mini" class="size-5" />{@task_result}
+          </p>
+        </div>
+      </.section>
 
-          <%= if !@mail_configured do %>
-            <div class="px-4 py-3 text-xs border-b border-base-content/20 bg-warning/10">
-              Set <code class="font-mono">MAIL_SMTP_HOST</code>, <code class="font-mono">MAIL_SMTP_USERNAME</code>,
-              <code class="font-mono">MAIL_SMTP_PASSWORD</code>, <code class="font-mono">MAIL_FROM</code> and
-              <code class="font-mono">ALERT_EMAIL_TO</code> to start sending. Alerts still collect matches
-              until then — nothing is lost, it just isn't delivered.
-            </div>
-          <% end %>
+      <.section :if={@stats.llm_analyzed > 0} title="AI analysis">
+        <:note><.link href={~p"/deals?view=ai"} class="k-link">See the listings</.link></:note>
+        <dl class="k-figs">
+          <.fig label="Score 8 or more" value={group(@stats.llm_high_score)} />
+          <.fig label="Very motivated sellers" value={group(@stats.llm_motivated)} />
+          <.fig label="Need renovation" value={group(@stats.llm_renovation)} />
+          <.fig label="Average score" value={@stats.llm_avg_score} />
+        </dl>
+      </.section>
 
-          <!-- New alert -->
-          <form phx-submit="alert_create" class="p-4 border-b border-base-content/20 grid grid-cols-2 md:grid-cols-6 gap-2 items-end">
-            <div class="col-span-2">
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-name">Name</label>
-              <input id="alert-name" type="text" name="name" required placeholder="Cheap flats in Rzeszów"
-                class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100" />
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-region">Region</label>
-              <select id="alert-region" name="voivodeship" class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100">
-                <option value="">Any</option>
-                <%= for region <- Voivodeships.all() do %>
-                  <option value={region.name}><%= region.label %></option>
-                <% end %>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-city">City</label>
-              <input id="alert-city" type="text" name="city" placeholder="Any"
-                class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100" />
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-transaction">Deal</label>
-              <select id="alert-transaction" name="transaction_type" class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100">
-                <option value="">Any</option>
-                <option value="sprzedaż">Sale</option>
-                <option value="wynajem">Rent</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-property">Type</label>
-              <select id="alert-property" name="property_type" class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100">
-                <option value="">Any</option>
-                <option value="mieszkanie">Apartment</option>
-                <option value="dom">House</option>
-                <option value="działka">Plot</option>
-                <option value="pokój">Room</option>
-                <option value="lokal użytkowy">Commercial</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-max-price">Max price</label>
-              <input id="alert-max-price" type="number" name="max_price" min="0" step="1000" placeholder="Any"
-                class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100" />
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-min-area">Min m²</label>
-              <input id="alert-min-area" type="number" name="min_area" min="0" step="1" placeholder="Any"
-                class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100" />
-            </div>
-            <%= for {field, label} <- [{"jev_yes", "Jev says yes"}, {"jev_no", "Jev says no"}] do %>
-              <div class="col-span-2">
-                <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for={"alert-#{field}"}><%= label %></label>
-                <select id={"alert-#{field}"} name={"#{field}[]"} multiple size="4" class="w-full px-2 py-1 text-xs border-2 border-base-content bg-base-100">
-                  <%= for id <- Jev.noul_ids() do %>
-                    <option value={id}><%= id %></option>
-                  <% end %>
-                </select>
-              </div>
-            <% end %>
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wide mb-1 opacity-60" for="alert-backfill" title="Also report matching listings first seen in the last N days">Backfill days</label>
-              <input id="alert-backfill" type="number" name="backfill_days" min="0" max="90" step="1" placeholder="0"
-                class="w-full px-2 py-1.5 text-xs border-2 border-base-content bg-base-100" />
-            </div>
-            <div class="col-span-2 md:col-span-1">
-              <button type="submit" class="w-full px-3 py-1.5 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors cursor-pointer">
-                + Add alert
-              </button>
-            </div>
+      <.section id="email-alerts" title="Email alerts">
+        <:note>
+          <span :if={@mail_configured}>Sent to {@alert_recipient}, at 40 minutes past the hour.</span>
+          <span :if={!@mail_configured}>
+            Mail is not set up. Set MAIL_SMTP_HOST, MAIL_SMTP_USERNAME, MAIL_SMTP_PASSWORD, MAIL_FROM and ALERT_EMAIL_TO to
+            start sending. Until then alerts keep collecting matches, and nothing is lost.
+          </span>
+        </:note>
+        <:aside>
+          <div :if={@mail_configured} class="flex flex-wrap gap-2">
+            <button type="button" class="k-btn" phx-click="run_task" phx-value-task="alert_test" disabled={@running_task != nil}>
+              Send test
+            </button>
+            <button type="button" class="k-btn" phx-click="run_task" phx-value-task="alerts" disabled={@running_task != nil}>
+              Run now
+            </button>
+          </div>
+        </:aside>
+
+        <p :if={@alerts == []} class="text-mid">No alerts yet. Each new listing that matches an alert is emailed once.</p>
+        <div :if={@alerts != []} class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr>
+                <th>Alert</th>
+                <th>Looks for</th>
+                <th class="is-num">Waiting</th>
+                <th class="is-num">Sent</th>
+                <th>Last email</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={alert <- @alerts}>
+                <td class="font-semibold">
+                  {alert.name}<span :if={!alert.enabled} class="k-tag is-soft inline-block">paused</span>
+                </td>
+                <td>{criteria_summary(alert.criteria)}</td>
+                <td class="is-num font-semibold">{alert.pending}</td>
+                <td class="is-num text-mid">{alert.notified_count}</td>
+                <td class="whitespace-nowrap text-mid">{format_alert_time(alert.last_notified_at)}</td>
+                <td>
+                  <div class="flex justify-end gap-1.5">
+                    <button type="button" class="k-btn is-small" phx-click="alert_toggle" phx-value-id={alert.id}>
+                      {if alert.enabled, do: "Pause", else: "Enable"}
+                    </button>
+                    <button type="button" class="k-btn is-small" phx-click="alert_run" phx-value-id={alert.id}>Run</button>
+                    <button
+                      type="button"
+                      class="k-btn is-small"
+                      phx-click="alert_delete"
+                      phx-value-id={alert.id}
+                      data-confirm={"Delete alert \"#{alert.name}\"?"}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="mt-10">New alert</h3>
+        <form id="alert-form" phx-submit="alert_create" class="grid grid-cols-2 gap-x-4 gap-y-4 min-[1181px]:grid-cols-4">
+          <label class="k-label col-span-2">
+            Name <input id="alert-name" type="text" name="name" required placeholder="Cheap flats in Rzeszów" class="k-input" />
+          </label>
+          <label class="k-label">
+            Region
+            <select id="alert-region" name="voivodeship" class="k-input">
+              <option value="">Any</option>
+              <option :for={region <- Voivodeships.all()} value={region.name}>{region.label}</option>
+            </select>
+          </label>
+          <label class="k-label">
+            City <input id="alert-city" type="text" name="city" placeholder="Any" class="k-input" />
+          </label>
+          <label class="k-label">
+            Offer
+            <select id="alert-transaction" name="transaction_type" class="k-input">
+              <option value="">Both</option>
+              <option value="sprzedaż">Sale</option>
+              <option value="wynajem">Rent</option>
+            </select>
+          </label>
+          <label class="k-label">
+            Type
+            <select id="alert-property" name="property_type" class="k-input">
+              <option value="">Any</option>
+              <option :for={type <- ["mieszkanie", "dom", "działka", "pokój", "lokal użytkowy"]} value={type}>{type_name(type)}</option>
+            </select>
+          </label>
+          <label class="k-label">
+            Highest price, zł
+            <input id="alert-max-price" type="number" name="max_price" min="0" step="1000" placeholder="Any" class="k-input" />
+          </label>
+          <label class="k-label">
+            Smallest area, m²
+            <input id="alert-min-area" type="number" name="min_area" min="0" step="1" placeholder="Any" class="k-input" />
+          </label>
+          <label :for={{field, label} <- [{"jev_yes", "Jev says yes"}, {"jev_no", "Jev says no"}]} class="k-label col-span-2">
+            {label}
+            <select id={"alert-#{field}"} name={"#{field}[]"} multiple size="4" class="k-input">
+              <option :for={id <- Jev.noul_ids()} value={id}>{String.replace(id, "_", " ")}</option>
+            </select>
+          </label>
+          <label class="k-label col-span-2">
+            Also include listings from the last days
+            <input id="alert-backfill" type="number" name="backfill_days" min="0" max="90" step="1" placeholder="0" class="k-input" />
+          </label>
+          <div class="col-span-2 flex items-end"><button type="submit" class="k-btn is-main">Add alert</button></div>
+          <p :if={@alert_error} class="col-span-full flex items-center gap-2 font-semibold" role="alert">
+            <.icon name="hero-exclamation-triangle-mini" class="size-5" />{@alert_error}
+          </p>
+        </form>
+      </.section>
+
+      <.section title="All listings">
+        <:note>{group(@prop_total)} found, inactive ones included.</:note>
+        <:aside>
+          <form id="admin-search" phx-change="prop_search" phx-submit="prop_search">
+            <label class="k-label">
+              Title, description or city
+              <input type="search" name="search" value={@prop_search} phx-debounce="300" autocomplete="off" class="k-input" />
+            </label>
           </form>
-
-          <%= if @alert_error do %>
-            <div class="px-4 py-2 text-xs font-bold bg-error/20 text-error border-b border-error">
-              <%= @alert_error %>
-            </div>
-          <% end %>
-
-          <%= if @alerts == [] do %>
-            <div class="p-6 text-center text-xs opacity-50">
-              No alerts yet. New listings matching an alert are emailed once, at :40 past the hour.
-            </div>
-          <% else %>
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs">
-                <thead class="bg-base-200 text-left">
-                  <tr>
-                    <th class="px-3 py-2">Alert</th>
-                    <th class="px-3 py-2">Criteria</th>
-                    <th class="px-3 py-2 text-right">Waiting</th>
-                    <th class="px-3 py-2 text-right">Sent</th>
-                    <th class="px-3 py-2">Last email</th>
-                    <th class="px-3 py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <%= for alert <- @alerts do %>
-                    <tr class="border-t border-base-content/10">
-                      <td class="px-3 py-2 font-bold">
-                        <%= alert.name %>
-                        <%= if !alert.enabled do %>
-                          <span class="ml-1 px-1.5 py-0.5 text-[9px] font-bold uppercase bg-base-300 opacity-70">paused</span>
-                        <% end %>
-                      </td>
-                      <td class="px-3 py-2 opacity-70"><%= criteria_summary(alert.criteria) %></td>
-                      <td class="px-3 py-2 text-right font-bold"><%= alert.pending %></td>
-                      <td class="px-3 py-2 text-right opacity-70"><%= alert.notified_count %></td>
-                      <td class="px-3 py-2 opacity-70"><%= format_alert_time(alert.last_notified_at) %></td>
-                      <td class="px-3 py-2">
-                        <div class="flex justify-end gap-1">
-                          <button phx-click="alert_toggle" phx-value-id={alert.id}
-                            class="px-2 py-1 text-[10px] font-bold uppercase border border-base-content hover:bg-base-content hover:text-base-100 transition-colors cursor-pointer">
-                            <%= if alert.enabled, do: "Pause", else: "Enable" %>
-                          </button>
-                          <button phx-click="alert_run" phx-value-id={alert.id}
-                            class="px-2 py-1 text-[10px] font-bold uppercase border border-primary text-primary hover:bg-primary hover:text-primary-content transition-colors cursor-pointer">
-                            Run
-                          </button>
-                          <button phx-click="alert_delete" phx-value-id={alert.id}
-                            data-confirm={"Delete alert \"#{alert.name}\"?"}
-                            class="px-2 py-1 text-[10px] font-bold uppercase border border-error text-error hover:bg-error hover:text-error-content transition-colors cursor-pointer">
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          <% end %>
+        </:aside>
+        <p :if={@admin_properties == []} class="text-mid">No listings found.</p>
+        <div :if={@admin_properties != []} class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th class="is-num">Price</th>
+                <th>City</th>
+                <th>Source</th>
+                <th>Added</th>
+                <th>Status</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={property <- @admin_properties}>
+                <td class="min-w-52">
+                  <a href={property.url} target="_blank" rel="noopener" class="font-semibold hover:underline">{property.title}</a>
+                </td>
+                <td class="is-num">{price_cell(property)}</td>
+                <td>{property.city || "—"}</td>
+                <td>{source_name(property.source)}</td>
+                <td class="whitespace-nowrap text-mid">{Calendar.strftime(property.inserted_at, "%Y-%m-%d")}</td>
+                <td class={!property.active && "text-mid"}>{if property.active, do: "Active", else: "Inactive"}</td>
+                <td>
+                  <div class="flex justify-end gap-1.5">
+                    <button type="button" class="k-btn is-small" phx-click="prop_toggle_active" phx-value-id={property.id}>
+                      {if property.active, do: "Deactivate", else: "Activate"}
+                    </button>
+                    <button
+                      type="button"
+                      class="k-btn is-small"
+                      phx-click="prop_delete"
+                      phx-value-id={property.id}
+                      data-confirm="Delete this property permanently?"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+        <nav :if={@prop_pages > 1} class="k-pages !pl-0" aria-label="Pages of listings">
+          <button type="button" class="k-btn" phx-click="prop_page" phx-value-dir="prev" disabled={@prop_page <= 1}>Previous</button>
+          <p>Page {@prop_page} of {@prop_pages}</p>
+          <button type="button" class="k-btn" phx-click="prop_page" phx-value-dir="next" disabled={@prop_page >= @prop_pages}>Next</button>
+        </nav>
+      </.section>
 
-        <!-- Property Management -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-base-200 flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-sm font-bold uppercase tracking-wide">🏠 Properties (<%= @prop_total %>)</h2>
-            <form phx-change="prop_search" phx-submit="prop_search">
-              <input
-                type="text"
-                name="search"
-                value={@prop_search}
-                placeholder="Search title / description / city..."
-                phx-debounce="300"
-                class="px-3 py-1.5 text-xs border-2 border-base-content bg-base-100 w-64"
-              />
-            </form>
-          </div>
-
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-              <thead>
-                <tr class="border-b-2 border-base-content text-left uppercase tracking-wide text-[10px] opacity-60">
-                  <th class="px-3 py-2">Title</th>
-                  <th class="px-3 py-2">Price</th>
-                  <th class="px-3 py-2">City</th>
-                  <th class="px-3 py-2">Source</th>
-                  <th class="px-3 py-2">Added</th>
-                  <th class="px-3 py-2">Status</th>
-                  <th class="px-3 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <%= for property <- @admin_properties do %>
-                  <tr class="border-b border-base-content/10 hover:bg-base-200/50">
-                    <td class="px-3 py-2 max-w-md">
-                      <a href={property.url} target="_blank" rel="noopener" class="font-medium hover:underline line-clamp-1">
-                        <%= property.title %>
-                      </a>
-                    </td>
-                    <td class="px-3 py-2 whitespace-nowrap">
-                      <%= if property.price, do: "#{property.price} #{property.currency}", else: "—" %>
-                    </td>
-                    <td class="px-3 py-2 whitespace-nowrap"><%= property.city || "—" %></td>
-                    <td class="px-3 py-2"><%= property.source %></td>
-                    <td class="px-3 py-2 whitespace-nowrap"><%= Calendar.strftime(property.inserted_at, "%Y-%m-%d") %></td>
-                    <td class="px-3 py-2">
-                      <span class={"px-2 py-0.5 text-[10px] font-bold #{if property.active, do: "bg-success/20 text-success", else: "bg-base-content/10 opacity-60"}"}>
-                        <%= if property.active, do: "ACTIVE", else: "INACTIVE" %>
-                      </span>
-                    </td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">
-                      <button
-                        phx-click="prop_toggle_active"
-                        phx-value-id={property.id}
-                        class="px-2 py-1 text-[10px] font-bold uppercase border border-base-content hover:bg-base-content hover:text-base-100 transition-colors cursor-pointer"
-                      >
-                        <%= if property.active, do: "Deactivate", else: "Activate" %>
-                      </button>
-                      <button
-                        phx-click="prop_delete"
-                        phx-value-id={property.id}
-                        data-confirm="Delete this property permanently?"
-                        class="px-2 py-1 text-[10px] font-bold uppercase border border-error text-error hover:bg-error hover:text-error-content transition-colors cursor-pointer"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                <% end %>
-                <%= if @admin_properties == [] do %>
-                  <tr><td colspan="7" class="px-3 py-6 text-center opacity-50">No properties found</td></tr>
-                <% end %>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="px-4 py-3 border-t border-base-content/20 flex items-center justify-between">
-            <button
-              phx-click="prop_page"
-              phx-value-dir="prev"
-              disabled={@prop_page <= 1}
-              class={"px-3 py-1.5 text-xs font-bold uppercase border-2 transition-colors #{if @prop_page <= 1, do: "opacity-30 border-base-content/30", else: "border-base-content hover:bg-base-content hover:text-base-100 cursor-pointer"}"}
-            >
-              ← Prev
-            </button>
-            <span class="text-xs opacity-60">Page <%= @prop_page %> / <%= max(@prop_pages, 1) %></span>
-            <button
-              phx-click="prop_page"
-              phx-value-dir="next"
-              disabled={@prop_page >= @prop_pages}
-              class={"px-3 py-1.5 text-xs font-bold uppercase border-2 transition-colors #{if @prop_page >= @prop_pages, do: "opacity-30 border-base-content/30", else: "border-base-content hover:bg-base-content hover:text-base-100 cursor-pointer"}"}
-            >
-              Next →
-            </button>
-          </div>
-        </div>
-
-        <!-- Quick Links -->
-        <div class="bg-base-100 border-2 border-base-content">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-base-200">
-            <h2 class="text-sm font-bold uppercase tracking-wide">🔗 Quick Links</h2>
-          </div>
-          <div class="p-4 flex flex-wrap gap-3">
-            <a href="/real-estate" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors">📋 Properties</a>
-            <a href="/hot-deals" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-warning text-warning hover:bg-warning hover:text-warning-content transition-colors">🔥 Hot Deals</a>
-            <a href="/llm-results" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-info text-info hover:bg-info hover:text-info-content transition-colors">🤖 LLM Results</a>
-            <a href="/stats" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors">📊 Statistics</a>
-            <a href="/dev/dashboard" target="_blank" class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors">⚙️ Phoenix Dashboard</a>
-          </div>
-        </div>
-      </div>
-    </div>
+      <.section title="Tools">
+        <ul class="flex flex-wrap gap-x-6 gap-y-2">
+          <li><.link href={~p"/url-inspector"} class="k-link">URL inspector</.link></li>
+          <li :if={@dev_routes}><a href="/dev/dashboard" target="_blank" class="k-link">Phoenix dashboard</a></li>
+        </ul>
+      </.section>
     </.app>
     """
+  end
+
+  # {task, when it runs, what is waiting, last finished}
+  defp automatic_tasks(stats, status) do
+    [
+      {"Scraping", "OLX every 6 hours, with details every 8. Otodom every 6 hours", nil, status.last_scrape},
+      {"Finding locations", "Every hour", "#{group(stats.pending_geocode)} waiting", status.last_geocode},
+      {"AI analysis", "Every 6 hours, 30 listings",
+       "#{group(stats.pending_llm)} waiting, #{group(stats.pending_jev)} waiting for Jev", status.last_llm},
+      {"Price tracking", "Every 2 hours", "#{plural(stats.price_drops_7d, "drop")} in the last 7 days", nil},
+      {"Maintenance", "Daily at 4:00. Duplicates, types, missing data", nil, nil},
+      {"Stale cleanup", "Daily at 5:00. Switches off listings not seen for 4 days", nil, nil}
+    ]
+  end
+
+  defp manual_tasks do
+    [
+      {"scrape_olx", "Scrape OLX"},
+      {"scrape_otodom", "Scrape Otodom"},
+      {"geocode", "Find 50 locations"},
+      {"llm", "AI analysis"},
+      {"jev", "Jev analysis"},
+      {"maintenance", "Maintenance"},
+      {"cleanup", "Mark stale"},
+      {"dedup", "Remove duplicates"},
+      {"fix_types", "Fix sale and rent types"},
+      {"clear_prices", "Clear bad prices"},
+      {"price_positions", "Recompute medians"}
+    ]
   end
 
   @impl true
@@ -875,7 +533,7 @@ defmodule RzeczywiscieWeb.AdminLive do
 
     {:noreply,
      socket
-     |> assign(:task_result, "Alert run queued — see Job Queue above")
+     |> assign(:task_result, "Alert run queued. Progress is shown under Job queue.")
      |> assign(:queue, get_queue_snapshot())}
   end
 
@@ -919,48 +577,48 @@ defmodule RzeczywiscieWeb.AdminLive do
   # (the old inline runs were invisible to it).
   defp run_task("scrape_olx") do
     {:ok, _job} = Rzeczywiscie.Workers.OlxScraperWorker.trigger(pages: 3, enrich: true)
-    "OLX scrape queued (3 pages per region, #{covered_regions()}, enriched) — see Job Queue above"
+    "OLX scrape queued (3 pages per region, #{covered_regions()}, enriched). Progress is shown under Job queue."
   end
 
   defp run_task("scrape_otodom") do
     {:ok, _job} = Rzeczywiscie.Workers.OtodomScraperWorker.trigger(pages: 3, enrich: true)
-    "Otodom scrape queued (3 pages per search, #{covered_regions()}, enriched) — see Job Queue above"
+    "Otodom scrape queued (3 pages per search, #{covered_regions()}, enriched). Progress is shown under Job queue."
   end
 
   defp run_task("geocode") do
     {:ok, _job} = Rzeczywiscie.Workers.GeocodingWorker.trigger(batch_size: 50, delay_ms: 500)
-    "Geocoding queued (batch of 50) — see Job Queue above"
+    "Geocoding queued (batch of 50). Progress is shown under Job queue."
   end
 
   defp run_task("llm") do
     {:ok, _job} = Rzeczywiscie.Workers.LLMAnalysisWorker.trigger(limit: 30)
-    "LLM analysis queued (30 properties) — see Job Queue above"
+    "LLM analysis queued (30 properties). Progress is shown under Job queue."
   end
 
   defp run_task("jev") do
     {:ok, _job} = Rzeczywiscie.Workers.LLMAnalysisWorker.trigger(jev_only: true, jev_limit: 1000)
-    "Jev analysis queued (up to 1000 GPT-analyzed listings) — see Job Queue above"
+    "Jev analysis queued (up to 1000 GPT-analyzed listings). Progress is shown under Job queue."
   end
 
   defp run_task("maintenance") do
     {:ok, _job} = Rzeczywiscie.Workers.DataMaintenanceWorker.trigger()
-    "Maintenance job queued — see Job Queue above"
+    "Maintenance job queued. Progress is shown under Job queue."
   end
 
   defp run_task("cleanup") do
     {:ok, _job} = Rzeczywiscie.Workers.CleanupWorker.trigger(hours: 96)
-    "Stale cleanup queued (96h threshold) — see Job Queue above"
+    "Stale cleanup queued (96h threshold). Progress is shown under Job queue."
   end
 
   defp run_task("alerts") do
     {:ok, _job} = Rzeczywiscie.Workers.AlertWorker.trigger()
-    "Alert run queued — see Job Queue above"
+    "Alert run queued. Progress is shown under Job queue."
   end
 
   defp run_task("alert_test") do
     case Alerts.send_test_email() do
       {:ok, _} -> "Test email sent to #{Alerts.alert_recipient()}"
-      {:error, :not_configured} -> "Mail is not configured — set MAIL_SMTP_* and ALERT_EMAIL_TO"
+      {:error, :not_configured} -> "Mail is not configured. Set MAIL_SMTP_* and ALERT_EMAIL_TO"
       {:error, reason} -> "Test email failed: #{inspect(reason)}"
     end
   end
@@ -1125,7 +783,7 @@ defmodule RzeczywiscieWeb.AdminLive do
     |> Enum.map(fn {key, value} ->
       "#{String.replace(key, "_", " ")}: #{value |> List.wrap() |> Enum.join(", ")}"
     end)
-    |> Enum.join(" · ")
+    |> Enum.join("; ")
   end
 
   defp criteria_summary(_), do: "everything"
@@ -1365,6 +1023,10 @@ defmodule RzeczywiscieWeb.AdminLive do
 
   defp format_duration(_), do: "—"
 
+  defp price_cell(%{price: nil}), do: "—"
+  defp price_cell(%{currency: c} = p) when c in [nil, "PLN"], do: zloty(p.price)
+  defp price_cell(p), do: "#{group(p.price)} #{p.currency}"
+
   # "in 23m" / "in 3h 05m" until a future timestamp
   defp format_eta(%DateTime{} = dt) do
     secs = max(DateTime.diff(dt, DateTime.utc_now()), 0)
@@ -1377,16 +1039,4 @@ defmodule RzeczywiscieWeb.AdminLive do
   end
 
   defp format_eta(_), do: "—"
-
-  defp format_time_ago(nil), do: "—"
-  defp format_time_ago(datetime) do
-    diff_seconds = DateTime.diff(DateTime.utc_now(), datetime)
-    
-    cond do
-      diff_seconds < 60 -> "just now"
-      diff_seconds < 3600 -> "#{div(diff_seconds, 60)}m ago"
-      diff_seconds < 86400 -> "#{div(diff_seconds, 3600)}h ago"
-      true -> "#{div(diff_seconds, 86400)}d ago"
-    end
-  end
 end

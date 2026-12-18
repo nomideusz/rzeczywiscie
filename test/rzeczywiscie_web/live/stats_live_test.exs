@@ -31,8 +31,8 @@ defmodule RzeczywiscieWeb.StatsLiveTest do
     assert html =~ "region-comparison"
     # Śląskie median 450k / 50 m² = 9000 zł/m², Opolskie 300k / 50 m² = 6000
     table = view |> element("#region-comparison") |> render()
-    assert table =~ "9.0k"
-    assert table =~ "6.0k"
+    assert table =~ "9\u00A0000"
+    assert table =~ "6\u00A0000"
 
     {:ok, _view, html} = live(conn, "/stats?region=opolskie")
     refute html =~ "region-comparison"

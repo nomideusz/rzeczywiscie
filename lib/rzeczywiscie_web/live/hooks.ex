@@ -26,7 +26,7 @@ defmodule RzeczywiscieWeb.Live.Hooks do
     if session["admin_authed"] do
       {:cont, socket}
     else
-      {:halt, redirect(socket, to: "/")}
+      {:halt, redirect(socket, to: "/real-estate")}
     end
   end
 

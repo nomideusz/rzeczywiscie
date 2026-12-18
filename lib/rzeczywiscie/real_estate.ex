@@ -93,34 +93,6 @@ defmodule Rzeczywiscie.RealEstate do
     end
   end
 
-  @doc """
-  Count properties with coordinates (latitude and longitude) matching filters.
-  """
-  def count_properties_with_coordinates(opts \\ []) do
-    Property
-    |> where([p], p.active == true)
-    |> where([p], not is_nil(p.latitude) and not is_nil(p.longitude))
-    |> apply_filters(opts)
-    |> Repo.aggregate(:count)
-  end
-
-  @doc """
-  Count properties with AQI data (have both coordinates and cache entry) matching filters.
-  """
-  def count_properties_with_aqi(opts \\ []) do
-    # Need to import the Cache module alias
-    alias Rzeczywiscie.AirQuality.Cache
-
-    from(p in Property,
-      join: c in Cache,
-      on: fragment("ROUND(?::numeric, 2)", p.latitude) == c.lat and
-          fragment("ROUND(?::numeric, 2)", p.longitude) == c.lng,
-      where: p.active == true and not is_nil(p.latitude) and not is_nil(p.longitude)
-    )
-    |> apply_filters(opts)
-    |> Repo.aggregate(:count)
-  end
-
   defp apply_filters(query, opts) do
     Enum.reduce(opts, query, fn
       {:search, search}, query when is_binary(search) and search != "" ->
@@ -859,6 +831,35 @@ defmodule Rzeczywiscie.RealEstate do
       limit: 1
     )
     |> Repo.one()
+  end
+
+  @doc """
+  How much each of these properties got cheaper at its latest price change,
+  as `%{property_id => amount}`. Only changes from the last `days` count, and
+  drops of 70% or more are skipped as data errors.
+  """
+  def recent_price_drops(property_ids, days \\ 14) do
+    cutoff = DateTime.add(DateTime.utc_now(), -days, :day)
+
+    from(ph in PriceHistory,
+      where: ph.property_id in ^property_ids and ph.detected_at >= ^cutoff and not is_nil(ph.change_percentage),
+      distinct: ph.property_id,
+      order_by: [asc: ph.property_id, desc: ph.detected_at],
+      select: {ph.property_id, ph.price, ph.change_percentage}
+    )
+    |> Repo.all()
+    |> Enum.flat_map(fn {id, price, change} ->
+      change = Decimal.to_float(change)
+
+      if change < 0 and change > -70 do
+        price = Decimal.to_float(price)
+        # change is (new - old) / old, so old is new / (1 + change)
+        [{id, round(price / (1 + change / 100) - price)}]
+      else
+        []
+      end
+    end)
+    |> Map.new()
   end
 
   @doc """

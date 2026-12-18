@@ -1,157 +1,154 @@
 <script>
+  import FilterBar from './FilterBar.svelte'
   import PropertyTable from './PropertyTable.svelte'
+  import PropertyCards from './PropertyCards.svelte'
   import PropertyMap from './PropertyMap.svelte'
+  import { onMount, tick } from 'svelte'
 
   export let properties = []
   export let map_properties = []
   export let pagination = { page: 1, page_size: 50, total_count: 0, total_pages: 1 }
-  export let stats = { total_count: 0, with_coords: 0, with_aqi: 0 }
   export let voivodeships = [] // [{value, label, slug, center}] - regions we cover
-  export let selected_voivodeship = null
   export let map_center = null // fallback map center for the selected region
-  export let user_id = null
   export let live
 
-  let currentView = 'table' // 'table', 'cards', or 'map'
-  let selectedPropertyId = null // Property to highlight on map
+  const SEEN_KEY = 'kruk:seen'
+  const SEEN_LIMIT = 2000
 
-  function switchView(view) {
-    currentView = view
-    // Notify server about view change (triggers lazy loading of map data)
-    if (live && live.pushEvent) {
-      live.pushEvent('view_changed', { view })
+  let view = 'table' // 'table', 'cards' or 'map'
+  let filters = {}
+  let sort = { column: 'inserted_at', direction: 'desc' }
+  let selectedPropertyId = null // listing to open on the map
+  let busy = false
+  let seen = new Set() // listings opened in this browser
+
+  // New data from the server ends the wait
+  $: properties, (busy = false)
+
+  onMount(() => {
+    try {
+      seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'))
+    } catch {
+      seen = new Set()
+    }
+
+    if (live && live.handleEvent) {
+      live.handleEvent('favorite-updated', ({ property_id, is_favorited }) => {
+        const update = p => (p.id === property_id ? { ...p, is_favorited } : p)
+        properties = properties.map(update)
+        map_properties = map_properties.map(update)
+      })
+    }
+  })
+
+  function push(event, payload) {
+    busy = true
+    live.pushEvent(event, payload)
+  }
+
+  function changeFilters(next) {
+    filters = next
+    push('filters_changed', next)
+  }
+
+  function changeSort(next) {
+    sort = next
+    push('sort_changed', next)
+  }
+
+  function changePage(page) {
+    push('page_changed', { page })
+    window.scrollTo({ top: 0 })
+  }
+
+  function changeView(next) {
+    view = next
+    if (next !== 'map') selectedPropertyId = null
+    // The map data is only loaded once someone opens the map
+    live.pushEvent('view_changed', { view: next })
+  }
+
+  // Some buttons disappear once pressed; keep the keyboard somewhere useful
+  async function focusOn(selector) {
+    await tick()
+    document.querySelector(selector)?.focus({ preventScroll: true })
+  }
+
+  function showOnMap(id) {
+    changeView('map')
+    selectedPropertyId = id
+    window.scrollTo({ top: 0 })
+    focusOn('.k-switch [aria-pressed="true"]')
+  }
+
+  function clearFilters() {
+    changeFilters({})
+    focusOn('.k-filter')
+  }
+
+  function toggleFavorite(id) {
+    live.pushEvent('toggle_favorite', { property_id: id })
+  }
+
+  function markSeen(id) {
+    seen = new Set([...seen, id])
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-SEEN_LIMIT)))
+    } catch {
+      // Private windows can refuse storage; the row still dims until reload
     }
   }
 
-  function handleViewOnMap(event) {
-    const propertyId = event.detail.propertyId
-    selectedPropertyId = propertyId
-    switchView('map')
-  }
-
-  // Header subtitle: the filtered region, or everything we cover
-  $: regionLabel =
-    (voivodeships.find(v => v.value === selected_voivodeship) || {}).label ||
-    voivodeships.map(v => v.label).join(' · ') ||
-    'Poland'
-
-  // Calculate percentages for stats
-  $: coordsPercent = stats.total_count > 0 ? Math.round((stats.with_coords / stats.total_count) * 100) : 0
-  $: aqiPercent = stats.total_count > 0 ? Math.round((stats.with_aqi / stats.total_count) * 100) : 0
+  $: rowProps = { properties, filters, seen, showOnMap, toggleFavorite, markSeen }
+  $: lastPage = Math.max(pagination.total_pages, 1)
 </script>
 
-<div class="min-h-screen bg-base-200">
-  <!-- Page Header - Mobile Optimized -->
-  <div class="bg-base-100 border-b-4 border-base-content">
-    <div class="container mx-auto px-3 md:px-4 py-4 md:py-6">
-      <!-- Navigation - Scrollable on mobile (mirrors Layouts.property_nav) -->
-      <nav class="flex gap-1 overflow-x-auto scrollbar-hide -mx-3 px-3 md:mx-0 md:px-0 md:flex-wrap">
-        <a href="/real-estate" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide bg-base-content text-base-100 whitespace-nowrap shrink-0">
-          Properties
-        </a>
-        <a href="/favorites" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors whitespace-nowrap shrink-0">
-          Favorites
-        </a>
-        <a href="/stats" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors whitespace-nowrap shrink-0">
-          Stats
-        </a>
-        <a href="/hot-deals" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-2 border-warning text-warning hover:bg-warning hover:text-warning-content transition-colors whitespace-nowrap shrink-0">
-          🔥 Deals
-        </a>
-        <a href="/llm-results" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-2 border-info text-info hover:bg-info hover:text-info-content transition-colors whitespace-nowrap shrink-0">
-          🤖 LLM
-        </a>
-        <a href="/admin" class="px-2 md:px-3 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors whitespace-nowrap shrink-0">
-          Admin
-        </a>
+<h1 class="sr-only">Properties</h1>
+
+<FilterBar
+  {filters}
+  {sort}
+  {view}
+  {voivodeships}
+  total={pagination.total_count}
+  {changeFilters}
+  {changeSort}
+  {changeView}
+/>
+
+<div class="k-page">
+  {#if view === 'map'}
+    <PropertyMap properties={map_properties} {live} {selectedPropertyId} defaultCenter={map_center} />
+  {:else}
+    <div class={busy ? 'k-busy' : ''} aria-busy={busy}>
+      {#if properties.length === 0 && pagination.total_count === 0}
+        <p class="k-empty">
+          {#if Object.keys(filters).length}
+            No listings match these filters.
+            <button type="button" class="k-link" onclick={clearFilters}>Clear all filters</button>
+          {:else}
+            No listings yet. They appear here after the first scrape.
+          {/if}
+        </p>
+      {:else if view === 'table'}
+        <PropertyTable {...rowProps} {sort} {changeSort} />
+      {:else}
+        <PropertyCards {...rowProps} {sort} />
+      {/if}
+    </div>
+
+    {#if lastPage > 1}
+      <nav class="k-pages" aria-label="Pages">
+        {#if pagination.page > 2}
+          <button type="button" class="k-btn" onclick={() => changePage(1)}>First</button>
+        {/if}
+        <button type="button" class="k-btn" disabled={pagination.page <= 1} onclick={() => changePage(pagination.page - 1)}>Previous</button>
+        <p>Page {pagination.page} of {lastPage}</p>
+        <button type="button" class="k-btn" disabled={pagination.page >= lastPage} onclick={() => changePage(pagination.page + 1)}>Next</button>
+        {#if pagination.page < lastPage - 1}
+          <button type="button" class="k-btn" onclick={() => changePage(lastPage)}>Last</button>
+        {/if}
       </nav>
-
-      <!-- Title Row -->
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4 mt-3 md:mt-4">
-        <div>
-          <h1 class="text-xl md:text-3xl font-black uppercase tracking-tight">
-            Properties
-          </h1>
-          <p class="text-xs md:text-sm font-bold uppercase tracking-wide opacity-60">
-            {regionLabel}
-          </p>
-        </div>
-
-        <!-- View Toggle -->
-        <div class="flex flex-wrap gap-2">
-          <div class="flex border-2 border-base-content">
-            <button
-              class="px-2 md:px-4 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer {currentView === 'table' ? 'bg-base-content text-base-100' : 'hover:bg-base-content hover:text-base-100'}"
-              onclick={() => switchView('table')}
-            >
-              <span class="md:hidden">📋</span>
-              <span class="hidden md:inline">Table</span>
-            </button>
-            <button
-              class="px-2 md:px-4 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-l-2 border-base-content transition-colors cursor-pointer {currentView === 'cards' ? 'bg-base-content text-base-100' : 'hover:bg-base-content hover:text-base-100'}"
-              onclick={() => switchView('cards')}
-            >
-              <span class="md:hidden">🃏</span>
-              <span class="hidden md:inline">Cards</span>
-            </button>
-            <button
-              class="px-2 md:px-4 py-1.5 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wide border-l-2 border-base-content transition-colors cursor-pointer {currentView === 'map' ? 'bg-base-content text-base-100' : 'hover:bg-base-content hover:text-base-100'}"
-              onclick={() => switchView('map')}
-            >
-              <span class="md:hidden">🗺</span>
-              <span class="hidden md:inline">Map</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Stats Bar - Compact on mobile -->
-  <div class="bg-base-100 border-b-2 border-base-content">
-    <div class="container mx-auto">
-      <div class="grid grid-cols-3 divide-x-2 divide-base-content">
-        <!-- Total Listings -->
-        <div class="py-1.5 md:py-2 px-2 md:px-3">
-          <div class="text-base md:text-xl font-black text-primary">{stats.total_count.toLocaleString()}</div>
-          <div class="text-[8px] md:text-[10px] font-bold uppercase tracking-wide opacity-60">p.{pagination.page}/{pagination.total_pages}</div>
-        </div>
-
-        <!-- With Coordinates -->
-        <div class="py-1.5 md:py-2 px-2 md:px-3">
-          <div class="text-base md:text-xl font-black text-secondary">{stats.with_coords.toLocaleString()}</div>
-          <div class="flex items-center gap-1 md:gap-2">
-            <span class="text-[8px] md:text-[10px] font-bold uppercase tracking-wide opacity-60 hidden sm:inline">Geo</span>
-            <div class="flex-1 h-1 bg-base-300 max-w-12 md:max-w-16">
-              <div class="h-1 bg-secondary" style="width: {coordsPercent}%"></div>
-            </div>
-            <span class="text-[8px] md:text-[10px] font-bold opacity-60">{coordsPercent}%</span>
-          </div>
-        </div>
-
-        <!-- With AQI -->
-        <div class="py-1.5 md:py-2 px-2 md:px-3">
-          <div class="text-base md:text-xl font-black text-accent">{stats.with_aqi.toLocaleString()}</div>
-          <div class="flex items-center gap-1 md:gap-2">
-            <span class="text-[8px] md:text-[10px] font-bold uppercase tracking-wide opacity-60 hidden sm:inline">AQI</span>
-            <div class="flex-1 h-1 bg-base-300 max-w-12 md:max-w-16">
-              <div class="h-1 bg-accent" style="width: {aqiPercent}%"></div>
-            </div>
-            <span class="text-[8px] md:text-[10px] font-bold opacity-60">{aqiPercent}%</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main Content -->
-  <div class="container mx-auto px-4 py-6">
-    {#if currentView === 'table'}
-      <PropertyTable {properties} {pagination} {user_id} {live} {voivodeships} {selected_voivodeship} viewMode="table" on:viewOnMap={handleViewOnMap} />
-    {:else if currentView === 'cards'}
-      <PropertyTable {properties} {pagination} {user_id} {live} {voivodeships} {selected_voivodeship} viewMode="cards" on:viewOnMap={handleViewOnMap} />
-    {:else}
-      <PropertyMap properties={map_properties} {live} {selectedPropertyId} defaultCenter={map_center} />
     {/if}
-  </div>
+  {/if}
 </div>

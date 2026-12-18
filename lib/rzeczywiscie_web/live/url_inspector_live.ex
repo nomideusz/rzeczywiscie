@@ -1,12 +1,14 @@
 defmodule RzeczywiscieWeb.UrlInspectorLive do
   use RzeczywiscieWeb, :live_view
-  import RzeczywiscieWeb.Layouts
+  import RzeczywiscieWeb.Layouts, only: [app: 1]
+  import RzeczywiscieWeb.ListingComponents
   require Logger
 
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
+      |> assign(:page_title, "URL inspector, Kruk")
       |> assign(:sample_urls, [])
       |> assign(:loading, false)
 
@@ -17,99 +19,32 @@ defmodule RzeczywiscieWeb.UrlInspectorLive do
   def render(assigns) do
     ~H"""
     <.app flash={@flash} current_path={@current_path}>
-    <div class="min-h-screen bg-base-200">
-      <!-- Header -->
-      <div class="bg-base-100 border-b-4 border-base-content">
-        <div class="container mx-auto px-4 py-6">
-          <.property_nav current_path={@current_path} />
-
-          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mt-4">
-            <div>
-              <h1 class="text-2xl md:text-3xl font-black uppercase tracking-tight">URL Inspector</h1>
-              <p class="text-sm font-bold uppercase tracking-wide opacity-60">Debug URL Patterns</p>
-            </div>
-            <button
-              phx-click="load_samples"
-              disabled={@loading}
-              class={"px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 transition-colors cursor-pointer #{if @loading, do: "border-base-content/30 opacity-50", else: "border-base-content hover:bg-base-content hover:text-base-100"}"}
-            >
-              <%= if @loading, do: "Loading...", else: "Load Sample URLs" %>
-            </button>
-          </div>
+      <.section title="URL inspector">
+        <:note>20 active listings, to see which words their addresses contain.</:note>
+        <:aside>
+          <button type="button" class="k-btn is-main" phx-click="load_samples" disabled={@loading}>
+            {if @loading, do: "Loading", else: "Load addresses"}
+          </button>
+        </:aside>
+        <p :if={@sample_urls == []} class="text-mid">{if @loading, do: "Loading…", else: "Nothing loaded yet."}</p>
+        <div :if={@sample_urls != []} class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr><th class="is-num">ID</th><th>Address</th><th>sprzedaz</th><th>wynajem</th><th>mieszkania</th></tr>
+            </thead>
+            <tbody>
+              <tr :for={info <- @sample_urls}>
+                <td class="is-num text-mid">{info.id}</td>
+                <td class="break-all"><a href={info.url} target="_blank" rel="noopener" class="hover:underline">{info.url}</a></td>
+                <td :for={word <- ["/sprzedaz/", "/wynajem/", "/mieszkania/"]}>
+                  <b :if={String.contains?(info.url, word)} class="font-semibold">Yes</b>
+                  <span :if={!String.contains?(info.url, word)} class="text-mid">No</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-
-      <div class="container mx-auto px-4 py-6">
-        <%= if @loading do %>
-          <div class="bg-base-100 border-2 border-base-content p-8 text-center">
-            <div class="inline-block w-6 h-6 border-3 border-base-content border-t-transparent rounded-full animate-spin mb-3"></div>
-            <p class="text-xs font-bold uppercase tracking-wide opacity-60">Loading sample URLs...</p>
-          </div>
-        <% end %>
-
-        <%= if length(@sample_urls) > 0 do %>
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-              <h2 class="text-sm font-bold uppercase tracking-wide">Sample URLs (<%= length(@sample_urls) %>)</h2>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-base-200 border-b border-base-content/30">
-                  <tr>
-                    <th class="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wide">ID</th>
-                    <th class="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wide">URL</th>
-                    <th class="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wide">Sprzedaż</th>
-                    <th class="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wide">Wynajem</th>
-                    <th class="px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wide">Mieszkania</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-base-content/20">
-                  <%= for url_info <- @sample_urls do %>
-                    <tr class="hover:bg-base-200/50">
-                      <td class="px-4 py-2 font-mono text-xs"><%= url_info.id %></td>
-                      <td class="px-4 py-2 max-w-md">
-                        <a href={url_info.url} target="_blank" rel="noopener" class="text-xs text-primary hover:underline truncate block">
-                          <%= url_info.url %>
-                        </a>
-                      </td>
-                      <td class="px-4 py-2 text-center">
-                        <%= if String.contains?(url_info.url, "/sprzedaz/") do %>
-                          <span class="px-2 py-0.5 text-[10px] font-bold bg-success/20 text-success">Yes</span>
-                        <% else %>
-                          <span class="text-xs opacity-30">—</span>
-                        <% end %>
-                      </td>
-                      <td class="px-4 py-2 text-center">
-                        <%= if String.contains?(url_info.url, "/wynajem/") do %>
-                          <span class="px-2 py-0.5 text-[10px] font-bold bg-warning/20 text-warning">Yes</span>
-                        <% else %>
-                          <span class="text-xs opacity-30">—</span>
-                        <% end %>
-                      </td>
-                      <td class="px-4 py-2 text-center">
-                        <%= if String.contains?(url_info.url, "/mieszkania/") do %>
-                          <span class="px-2 py-0.5 text-[10px] font-bold bg-info/20 text-info">Yes</span>
-                        <% else %>
-                          <span class="text-xs opacity-30">—</span>
-                        <% end %>
-                      </td>
-                    </tr>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        <% else %>
-          <%= if not @loading do %>
-            <div class="bg-base-100 border-2 border-base-content p-8 text-center">
-              <div class="text-4xl mb-3">🔍</div>
-              <h3 class="font-black uppercase tracking-wide mb-2">No URLs loaded</h3>
-              <p class="text-xs opacity-60">Click "Load Sample URLs" to inspect URL patterns.</p>
-            </div>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
+      </.section>
     </.app>
     """
   end

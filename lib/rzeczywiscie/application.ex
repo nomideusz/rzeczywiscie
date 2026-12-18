@@ -14,10 +14,6 @@ defmodule Rzeczywiscie.Application do
       {Oban, Application.fetch_env!(:rzeczywiscie, Oban)},
       {DNSCluster, query: Application.get_env(:rzeczywiscie, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Rzeczywiscie.PubSub},
-      RzeczywiscieWeb.Presence,
-      Rzeczywiscie.Friends.Presence,
-      Rzeczywiscie.KanbanState,
-      Rzeczywiscie.DrawingState,
       # Start a worker by calling: Rzeczywiscie.Worker.start_link(arg)
       # {Rzeczywiscie.Worker, arg},
       # Start to serve requests, typically the last entry

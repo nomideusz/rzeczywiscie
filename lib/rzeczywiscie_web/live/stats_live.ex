@@ -1,6 +1,7 @@
 defmodule RzeczywiscieWeb.StatsLive do
   use RzeczywiscieWeb, :live_view
-  import RzeczywiscieWeb.Layouts
+  import RzeczywiscieWeb.Layouts, only: [app: 1]
+  import RzeczywiscieWeb.ListingComponents
   require Logger
   import Ecto.Query
   alias Rzeczywiscie.Repo
@@ -25,7 +26,6 @@ defmodule RzeczywiscieWeb.StatsLive do
       |> assign(:region, nil)
       |> assign(:city_property_type, "mieszkanie")
       |> assign(:city_transaction_type, "sprzedaż")
-      |> assign(:refreshing, false)
       |> assign(:property_types, get_property_types())
       |> assign(:selected_property_type, "mieszkanie")
       |> assign(:selected_transaction_type, "all")
@@ -44,6 +44,7 @@ defmodule RzeczywiscieWeb.StatsLive do
   def handle_params(params, _uri, socket) do
     {:noreply,
      socket
+     |> assign(:page_title, "Stats, Kruk")
      |> assign(:region, Voivodeships.normalize(params["region"]))
      |> load_stats(&cached/2)}
   end
@@ -78,799 +79,471 @@ defmodule RzeczywiscieWeb.StatsLive do
   def render(assigns) do
     ~H"""
     <.app flash={@flash} current_path={@current_path}>
-    <div class="min-h-screen bg-base-200">
-      <!-- Header -->
-      <.property_page_header current_path={@current_path} title="Statistics" subtitle={if @region, do: Voivodeships.get(@region).label, else: "All regions"}>
-        <:actions>
-          <div class="flex items-center gap-3">
-            <span class="text-xs opacity-50">
-              Updated <%= format_time_ago(@last_updated) %>
-            </span>
-            <button
-              phx-click="refresh_stats"
-              disabled={@refreshing}
-              class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors cursor-pointer"
-            >
-              <%= if @refreshing, do: "Refreshing...", else: "🔄 Refresh" %>
-            </button>
-          </div>
-        </:actions>
-      </.property_page_header>
+      <h1 class="sr-only">Stats</h1>
 
-      <!-- Region picker: scopes every number on the page -->
-      <div class="bg-base-100 border-b-2 border-base-content">
-        <div class="container mx-auto px-4 py-2 flex flex-wrap items-center gap-1" id="region-picker">
-          <span class="text-xs font-bold uppercase tracking-wide opacity-60 mr-1">Region:</span>
-          <.link
-            patch={~p"/stats"}
-            class={"px-2 py-1 text-xs font-bold border transition-colors #{if @region == nil, do: "bg-base-content text-base-100 border-base-content", else: "border-base-content/30 hover:bg-base-200"}"}
-          >
-            All
-          </.link>
-          <%= for v <- Voivodeships.all() do %>
+      <section class="k-bar is-plain" aria-label="Region">
+        <p class="k-count">Updated {ago(@last_updated)}</p>
+        <div class="k-tools flex-wrap">
+          <nav id="region-picker" class="k-switch is-wrap" aria-label="Region">
+            <.link patch={~p"/stats"} aria-current={@region == nil && "true"}>All regions</.link>
             <.link
+              :for={v <- Voivodeships.all()}
               patch={~p"/stats?region=#{v.slug}"}
-              class={"px-2 py-1 text-xs font-bold border transition-colors #{if @region == v.name, do: "bg-primary text-primary-content border-primary", else: "border-base-content/30 hover:bg-base-200"}"}
+              aria-current={@region == v.name && "true"}
             >
-              <%= v.label %>
+              {v.label}
             </.link>
-          <% end %>
+          </nav>
+          <button type="button" class="k-btn" phx-click="refresh_stats">Refresh</button>
         </div>
-      </div>
+      </section>
 
-      <!-- Main Stats Grid -->
-      <div class="bg-base-100 border-b-2 border-base-content">
-        <div class="container mx-auto">
-          <div class="grid grid-cols-2 md:grid-cols-5 divide-x-2 divide-base-content">
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-primary"><%= @stats.total_properties %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Total Properties</div>
-              <div class="text-xs opacity-50"><%= @stats.active_properties %> active</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-secondary"><%= @stats.geocoded_count %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Geocoded</div>
-              <div class="text-xs opacity-50"><%= Float.round(@stats.geocoded_percentage, 1) %>% coverage</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-accent"><%= @stats.aqi_count %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">With AQI</div>
-              <div class="text-xs opacity-50"><%= Float.round(@stats.aqi_percentage, 1) %>% of geocoded</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class="text-3xl font-black text-info"><%= @stats.added_today %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Added Today</div>
-              <div class="text-xs opacity-50">Last 24h</div>
-            </div>
-            <div class="p-4 text-center">
-              <div class={"text-3xl font-black #{if @stats.stale_count > 0, do: "text-warning", else: "text-success"}"}><%= @stats.stale_count %></div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Stale (4 days+)</div>
-              <div class="text-xs opacity-50">Will deactivate soon</div>
-            </div>
-          </div>
+      <.section title={if @region, do: Voivodeships.get(@region).label, else: "All regions"}>
+        <dl class="k-figs">
+          <.fig lead label="Active listings" hint={"of #{group(@stats.total_properties)} tracked"} value={group(@stats.active_properties)} />
+          <.fig label="Added today" hint="last 24 hours" value={group(@stats.added_today)} />
+          <.fig label="On the map" hint={"#{Float.round(@stats.geocoded_percentage, 1)}% of active"} value={group(@stats.geocoded_count)} />
+          <.fig label="With air quality" hint={"#{Float.round(@stats.aqi_percentage, 1)}% of those on the map"} value={group(@stats.aqi_count)} />
+          <.fig label="Stale" hint="not seen for 4 days" value={group(@stats.stale_count)} />
+        </dl>
+        <p :if={@stats.stale_count > 0} class="k-note mt-7">
+          Stale listings become inactive soon: {Enum.map_join(@stats.stale_by_source, ", ", fn {source, count} ->
+            "#{source_name(source)} #{group(count)}"
+          end)}.
+        </p>
+      </.section>
+
+      <.section :if={@region_stats != []} id="region-comparison" title="Regions">
+        <:note>
+          Medians for apartments over every listing ever tracked, without extreme prices. Choose a region to see only its
+          numbers.
+        </:note>
+        <div class="k-wide">
+          <table class="k-grid">
+            <thead>
+              <tr>
+                <th>Region</th>
+                <th class="is-num">Active</th>
+                <th class="is-num">Tracked</th>
+                <th class="is-num">New in 24 h</th>
+                <th class="is-num">Sale, zł/m²</th>
+                <th class="is-num">Rent, zł</th>
+                <th class="is-num">Days on market</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={r <- @region_stats}>
+                <td><.link patch={~p"/stats?region=#{r.slug}"} class="k-link">{r.label}</.link></td>
+                <td class="is-num">{group(r.active)}</td>
+                <td class="is-num text-mid">{group(r.total)}</td>
+                <td class="is-num">{group(r.added_24h)}</td>
+                <td class="is-num font-semibold">{group(r.sale_sqm)}</td>
+                <td class="is-num font-semibold">{group(r.rent)}</td>
+                <td class="is-num">{if r.days_on_market, do: round(r.days_on_market), else: "—"}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+      </.section>
 
-      <!-- Stale Warning -->
-      <%= if @stats.stale_count > 0 do %>
-        <div class="bg-warning/10 border-b-2 border-warning">
-          <div class="container mx-auto px-4 py-3">
-            <div class="flex flex-wrap items-center gap-4">
-              <span class="text-xs font-bold uppercase tracking-wide">⚠️ Stale Properties:</span>
-              <%= for {source, count} <- @stats.stale_by_source do %>
-                <span class="px-2 py-1 text-xs font-bold bg-warning/20 border border-warning">
-                  <%= String.upcase(source) %>: <%= count %>
-                </span>
-              <% end %>
-              <span class="text-xs opacity-60">Not seen in 4+ days — will become inactive</span>
-            </div>
-          </div>
-        </div>
-      <% end %>
-
-      <div class="container mx-auto px-4 py-6">
-        <style>
-          .viz-root { --viz-1: #2a78d6; --viz-2: #1baf7a; --viz-3: #eda100; }
-        </style>
-
-        <!-- Region comparison (all-regions view only) -->
-        <%= if @region_stats != [] do %>
-          <div class="bg-base-100 border-2 border-base-content mb-6" id="region-comparison">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-primary/20">
-              <h2 class="text-sm font-bold uppercase tracking-wide">&#128506;&#65039; Regions</h2>
-              <p class="text-[10px] opacity-60">Full archive &bull; price medians for flats (mieszkania), outliers excluded &bull; click a region to scope the page</p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-base-200 border-b border-base-content/30">
-                  <tr class="text-left text-[10px] font-bold uppercase tracking-wide">
-                    <th class="px-3 py-2">Region</th>
-                    <th class="px-3 py-2 text-right">Active</th>
-                    <th class="px-3 py-2 text-right">Total</th>
-                    <th class="px-3 py-2 text-right">New 24h</th>
-                    <th class="px-3 py-2 text-right">Sale z&#322;/m&sup2;</th>
-                    <th class="px-3 py-2 text-right">Rent z&#322;</th>
-                    <th class="px-3 py-2 text-right">Days on market</th>
-                  </tr>
+      <.section title="Prices over time">
+        <:note>
+          Monthly medians for apartments<span :if={@market.tracked_since}> since {Calendar.strftime(@market.tracked_since, "%b %Y")}</span>, without extreme prices.
+        </:note>
+        <div class="grid gap-10 min-[1181px]:grid-cols-2">
+          <div :for={
+            {title, rows, unit} <- [
+              {"Sale price", @market.monthly_sale, "zł/m²"},
+              {"Monthly rent", @market.monthly_rent, "zł"}
+            ]
+          }>
+            <h3>{title}, {unit}</h3>
+            <.trend_chart rows={rows} unit={unit} label={"#{title}, median by month"} />
+            <details :if={rows != []} class="k-more">
+              <summary>Show as a table</summary>
+              <table class="k-grid mt-2 max-w-sm">
+                <thead>
+                  <tr><th>Month</th><th class="is-num">Median, {unit}</th><th class="is-num">Listings</th></tr>
                 </thead>
                 <tbody>
-                  <%= for r <- @region_stats do %>
-                    <tr class="border-t border-base-content/10 hover:bg-base-200/50">
-                      <td class="px-3 py-1.5 font-bold">
-                        <.link patch={~p"/stats?region=#{r.slug}"} class="hover:underline"><%= r.label %></.link>
-                      </td>
-                      <td class="px-3 py-1.5 text-right font-black"><%= r.active %></td>
-                      <td class="px-3 py-1.5 text-right opacity-60"><%= r.total %></td>
-                      <td class="px-3 py-1.5 text-right"><%= r.added_24h %></td>
-                      <td class="px-3 py-1.5 text-right font-bold text-info"><%= axis_number(r.sale_sqm) %></td>
-                      <td class="px-3 py-1.5 text-right font-bold text-warning"><%= axis_number(r.rent) %></td>
-                      <td class="px-3 py-1.5 text-right"><%= if r.days_on_market, do: "#{round(r.days_on_market)}d", else: "—" %></td>
-                    </tr>
-                  <% end %>
+                  <tr :for={row <- Enum.reverse(rows)}>
+                    <td>{short_month(row.month)}</td>
+                    <td class="is-num font-semibold">{group(row.value)}</td>
+                    <td class="is-num text-mid">{group(row.count)}</td>
+                  </tr>
                 </tbody>
               </table>
-            </div>
-          </div>
-        <% end %>
-
-        <!-- Market Trends: computed over the FULL archive, not just active listings -->
-        <div class="viz-root bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-gradient-to-r from-primary/20 to-accent/20">
-            <h2 class="text-sm font-bold uppercase tracking-wide">&#128200; Market Trends &mdash; Full Archive</h2>
-            <p class="text-[10px] opacity-60">
-              Monthly medians over all <%= @stats.total_properties %> tracked properties (mieszkania)
-              <%= if @market.tracked_since do %>
-                &bull; since <%= Calendar.strftime(@market.tracked_since, "%b %Y") %>
-              <% end %>
-              &bull; outliers excluded
-            </p>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 divide-y-2 lg:divide-y-0 lg:divide-x-2 divide-base-content">
-            <div class="p-4">
-              <h3 class="text-xs font-bold uppercase tracking-wide mb-2">
-                <span class="inline-block w-3 h-3 align-middle mr-1" style="background: var(--viz-1)"></span>
-                Median Sale Price / m&sup2;
-              </h3>
-              <.trend_chart rows={@market.monthly_sale} color="var(--viz-1)" unit="zł/m²" label="Median sale price per square meter by month" />
-              <details class="mt-2">
-                <summary class="text-[10px] uppercase font-bold opacity-50 cursor-pointer">Data table</summary>
-                <table class="w-full text-xs mt-1">
-                  <thead><tr class="text-left opacity-60"><th class="px-2 py-1">Month</th><th class="px-2 py-1">Median z&#322;/m&sup2;</th><th class="px-2 py-1">Listings</th></tr></thead>
-                  <tbody>
-                    <%= for row <- Enum.reverse(@market.monthly_sale) do %>
-                      <tr class="border-t border-base-content/10"><td class="px-2 py-1"><%= short_month(row.month) %></td><td class="px-2 py-1 font-bold"><%= axis_number(row.value) %></td><td class="px-2 py-1 opacity-60"><%= row.count %></td></tr>
-                    <% end %>
-                  </tbody>
-                </table>
-              </details>
-            </div>
-            <div class="p-4">
-              <h3 class="text-xs font-bold uppercase tracking-wide mb-2">
-                <span class="inline-block w-3 h-3 align-middle mr-1" style="background: var(--viz-2)"></span>
-                Median Monthly Rent
-              </h3>
-              <.trend_chart rows={@market.monthly_rent} color="var(--viz-2)" unit="zł" label="Median monthly rent by month" />
-              <details class="mt-2">
-                <summary class="text-[10px] uppercase font-bold opacity-50 cursor-pointer">Data table</summary>
-                <table class="w-full text-xs mt-1">
-                  <thead><tr class="text-left opacity-60"><th class="px-2 py-1">Month</th><th class="px-2 py-1">Median z&#322;</th><th class="px-2 py-1">Listings</th></tr></thead>
-                  <tbody>
-                    <%= for row <- Enum.reverse(@market.monthly_rent) do %>
-                      <tr class="border-t border-base-content/10"><td class="px-2 py-1"><%= short_month(row.month) %></td><td class="px-2 py-1 font-bold"><%= axis_number(row.value) %></td><td class="px-2 py-1 opacity-60"><%= row.count %></td></tr>
-                    <% end %>
-                  </tbody>
-                </table>
-              </details>
-            </div>
+            </details>
           </div>
         </div>
+      </.section>
 
-        <!-- Listing Volume + Market Velocity -->
-        <div class="viz-root grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-secondary/20 flex items-center justify-between flex-wrap gap-2">
-              <h2 class="text-sm font-bold uppercase tracking-wide">&#128202; New Listings / Month</h2>
-              <div class="flex gap-3 text-[10px] font-bold uppercase">
-                <span><span class="inline-block w-3 h-3 align-middle mr-1" style="background: var(--viz-1)"></span>OLX</span>
-                <span><span class="inline-block w-3 h-3 align-middle mr-1" style="background: var(--viz-2)"></span>Otodom</span>
-                <%= if Enum.any?(@market.monthly_volume, & &1.other > 0) do %>
-                  <span><span class="inline-block w-3 h-3 align-middle mr-1" style="background: var(--viz-3)"></span>Other</span>
-                <% end %>
-              </div>
-            </div>
-            <div class="p-4">
-              <.volume_chart rows={@market.monthly_volume} />
-            </div>
-          </div>
-
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-accent/20">
-              <h2 class="text-sm font-bold uppercase tracking-wide">&#9201;&#65039; Market Velocity</h2>
-              <p class="text-[10px] opacity-60">Median days on market, from <%= @market.delisted_count %> delisted properties</p>
-            </div>
-            <%= if map_size(@market.velocity) > 0 do %>
-              <div class="grid grid-cols-2 divide-x-2 divide-base-content border-b border-base-content/20">
-                <%= for {key, css} <- [{"sprzedaż", "text-info"}, {"wynajem", "text-warning"}] do %>
-                  <div class="p-4 text-center">
-                    <%= if v = @market.velocity[key] do %>
-                      <div class={"text-3xl font-black #{css}"}><%= round(v.median_days) %>d</div>
-                      <div class="text-[10px] font-bold uppercase tracking-wide opacity-60"><%= key %></div>
-                      <div class="text-xs opacity-50"><%= v.count %> delisted</div>
-                    <% else %>
-                      <div class="text-3xl font-black opacity-30">&mdash;</div>
-                      <div class="text-[10px] font-bold uppercase tracking-wide opacity-60"><%= key %></div>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-              <div class="p-3">
-                <%= for v <- @market.velocity_by_type do %>
-                  <div class="flex items-center justify-between py-1 text-xs border-b border-base-content/10 last:border-0">
-                    <span class="font-bold"><%= v.key %></span>
-                    <span><span class="font-black"><%= round(v.median_days) %> days</span> <span class="opacity-50">(<%= v.count %>)</span></span>
-                  </div>
-                <% end %>
-              </div>
-            <% else %>
-              <div class="p-8 text-center text-xs opacity-50">No delisted properties yet &mdash; velocity appears once listings start expiring</div>
-            <% end %>
+      <.section title="New listings per month">
+        <:note>
+          <span class="flex flex-wrap gap-x-4">
+            <span><span class="k-key" style={"background: #{source_color("olx")}"}></span>OLX</span>
+            <span><span class="k-key" style={"background: #{source_color("otodom")}"}></span>Otodom</span>
+            <span :if={Enum.any?(@market.monthly_volume, &(&1.other > 0))}>
+              <span class="k-key" style={"background: #{source_color("other")}"}></span>Other
+            </span>
+          </span>
+        </:note>
+        <div class="grid gap-10 min-[1181px]:grid-cols-2">
+          <.volume_chart rows={@market.monthly_volume} />
+          <div>
+            <h3>Last 7 days</h3>
+            <.columns
+              label="New listings per day"
+              bars={
+                for day <- Enum.sort_by(@stats.recent_activity, & &1.date) do
+                  %{
+                    label: String.slice(day.date, 5, 5),
+                    total: day.total,
+                    parts: [{day.olx, source_color("olx")}, {day.otodom, source_color("otodom")}]
+                  }
+                end
+              }
+            />
           </div>
         </div>
+      </.section>
 
-        <!-- City medians over full archive -->
-        <div class="viz-root bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-2 border-b-2 border-base-content bg-primary/20">
-            <h2 class="text-sm font-bold uppercase tracking-wide">&#127961;&#65039; Price by City &mdash; Full Archive</h2>
-            <p class="text-[10px] opacity-60">
-              Medians over all tracked listings with price &amp; area &bull; min. 10 per city &bull;
-              <%= @city_medians |> Enum.map(& &1.count) |> Enum.sum() %> listings in <%= length(@city_medians) %> cities
-            </p>
-          </div>
+      <.section title="Time on the market">
+        <:note>Median days from first seen to gone, over {plural(@market.delisted_count, "listing")} no longer online.</:note>
+        <p :if={map_size(@market.velocity) == 0} class="text-mid">
+          Nothing has gone offline yet. This fills in as listings expire.
+        </p>
+        <div :if={map_size(@market.velocity) > 0} class="grid gap-10 min-[1181px]:grid-cols-2">
+          <dl class="k-figs">
+            <.fig
+              :for={key <- ["sprzedaż", "wynajem"]}
+              label={offer_name(key)}
+              hint={if v = @market.velocity[key], do: "#{group(v.count)} gone", else: "no data yet"}
+              value={if v = @market.velocity[key], do: "#{round(v.median_days)} days", else: "—"}
+            />
+          </dl>
+          <table class="k-grid">
+            <tbody>
+              <tr :for={v <- @market.velocity_by_type}>
+                <td>{type_name(v.key)}</td>
+                <td class="is-num font-semibold">{round(v.median_days)} days</td>
+                <td class="is-num text-mid">{group(v.count)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </.section>
 
-          <div class="px-4 py-3 border-b border-base-content/20 bg-base-200/50 flex flex-wrap gap-4 items-center">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wide opacity-60">Property:</span>
-              <div class="flex flex-wrap gap-1">
-                <%= for type <- ["mieszkanie", "dom", "działka", "lokal użytkowy", "pokój", "garaż"] do %>
-                  <button
-                    phx-click="city_property_type"
-                    phx-value-type={type}
-                    class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @city_property_type == type, do: "bg-primary text-primary-content border-primary", else: "border-base-content/30 hover:bg-base-200"}"}
-                  >
-                    <%= type %>
+      <.section title="Prices by city">
+        <:note>
+          Medians over every listing ever tracked, for cities with at least 10: {@city_medians
+          |> Enum.map(& &1.count)
+          |> Enum.sum()
+          |> group()} listings in {length(@city_medians)} cities.
+        </:note>
+        <div class="k-pick">
+          <.choice
+            label="Type"
+            event="city_property_type"
+            current={@city_property_type}
+            options={for type <- ["mieszkanie", "dom", "działka", "lokal użytkowy", "pokój", "garaż"], do: {type, type_name(type)}}
+          />
+          <.choice
+            label="Offer"
+            event="city_transaction_type"
+            current={@city_transaction_type}
+            options={[{"sprzedaż", "Sale"}, {"wynajem", "Rent"}]}
+          />
+        </div>
+        <p :if={@city_medians == []} class="text-mid">No city has 10 or more of these listings. Try another type.</p>
+        <div :if={@city_medians != []} class="k-scroll" tabindex="0" role="region" aria-label="Prices by city">
+          <table class="k-grid">
+            <thead>
+              <tr>
+                <th>City</th>
+                <th class="is-num">Median zł/m²</th>
+                <th class="is-num">Median price, zł</th>
+                <th class="is-num">Listings</th>
+                <th class="w-1/3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={c <- @city_medians}>
+                <td class="font-semibold">{c.city}</td>
+                <td class="is-num font-semibold">{group(c.median_sqm)}</td>
+                <td class="is-num">{group(c.median_price)}</td>
+                <td class="is-num text-mid">{group(c.count)}</td>
+                <td class="pl-4"><.meter pct={round(c.median_sqm / hd(@city_medians).median_sqm * 100)} /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </.section>
+
+      <.section title="Prices by district">
+        <:note>
+          Every listing ever tracked, including those now offline. Sales from 30 000 zł to 50 million zł, rents from 300 zł to
+          100 000 zł. Open a district to see its listings.
+        </:note>
+        <div class="k-pick">
+          <.choice
+            label="Type"
+            event="filter_property_type"
+            current={@selected_property_type}
+            options={for {type, count} <- @property_types, do: {type, "#{type_name(type)} #{group(count)}"}}
+          />
+          <.choice
+            label="Offer"
+            event="filter_transaction_type"
+            current={@selected_transaction_type}
+            options={[{"all", "Both"}, {"sprzedaż", "Sale"}, {"wynajem", "Rent"}]}
+          />
+          <.choice
+            label="Rooms"
+            event="filter_rooms"
+            param="rooms"
+            current={rooms_choice(@min_rooms, @max_rooms)}
+            options={[{"clear", "Any"}, {"1", "1"}, {"2", "2"}, {"3", "3"}, {"4+", "4+"}]}
+          />
+          <.choice
+            label="Area, m²"
+            event="set_area_preset"
+            param="preset"
+            current={area_choice(@min_area, @max_area)}
+            options={[{"clear", "Any"}, {"small", "20–40"}, {"medium", "40–60"}, {"large", "60–100"}]}
+          />
+          <form id="district-area" phx-change="filter_area" phx-submit="filter_area" class="flex gap-2">
+            <label class="k-label">
+              From, m² <input type="number" min="0" name="min_area" value={@min_area} placeholder="Any" phx-debounce="400" class="k-input !w-24" />
+            </label>
+            <label class="k-label">
+              To, m² <input type="number" min="0" name="max_area" value={@max_area} placeholder="Any" phx-debounce="400" class="k-input !w-24" />
+            </label>
+          </form>
+        </div>
+
+        <p :if={@filtered_district_prices == []} class="text-mid">No listings match. Try a wider area or any number of rooms.</p>
+        <div :if={@filtered_district_prices != []} class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr :if={@selected_transaction_type == "all"}>
+                <td></td>
+                <th colspan="5" scope="colgroup" class="pl-9 !font-semibold !text-ink">Sale</th>
+                <th colspan="5" scope="colgroup" class="pl-9 !font-semibold !text-ink">Rent</th>
+              </tr>
+              <tr>
+                <th
+                  :for={{column, label} <- district_columns(@selected_transaction_type)}
+                  scope="col"
+                  class={[column != "district" && "is-num", column in ["sale_count", "rent_count"] && "pl-9"]}
+                  aria-sort={district_sort(column, @sort_by, @sort_dir)}
+                >
+                  <button type="button" phx-click="sort_prices" phx-value-column={column}>
+                    {label}<.icon
+                      :if={@sort_by == column}
+                      name={if @sort_dir == :desc, do: "hero-arrow-down-mini", else: "hero-arrow-up-mini"}
+                      class="ml-0.5 size-3.5"
+                    />
                   </button>
-                <% end %>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold uppercase tracking-wide opacity-60">Transaction:</span>
-              <div class="flex gap-1">
-                <button
-                  phx-click="city_transaction_type"
-                  phx-value-type="sprzedaż"
-                  class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @city_transaction_type == "sprzedaż", do: "bg-info text-info-content border-info", else: "border-base-content/30 hover:bg-base-200"}"}
-                >
-                  Sprzedaż
-                </button>
-                <button
-                  phx-click="city_transaction_type"
-                  phx-value-type="wynajem"
-                  class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @city_transaction_type == "wynajem", do: "bg-warning text-warning-content border-warning", else: "border-base-content/30 hover:bg-base-200"}"}
-                >
-                  Wynajem
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <%= if @city_medians != [] do %>
-            <div class="overflow-x-auto max-h-[32rem] overflow-y-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-base-200 border-b border-base-content/30 sticky top-0">
-                  <tr class="text-left text-[10px] font-bold uppercase tracking-wide">
-                    <th class="px-3 py-2">City</th>
-                    <th class="px-3 py-2 text-right">Median z&#322;/m&sup2;</th>
-                    <th class="px-3 py-2 text-right">Median price</th>
-                    <th class="px-3 py-2 text-right">Listings</th>
-                    <th class="px-3 py-2 w-1/3"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <% max_median = @city_medians |> Enum.map(& &1.median_sqm) |> Enum.max() %>
-                  <%= for c <- @city_medians do %>
-                    <tr class="border-t border-base-content/10 hover:bg-base-200/50">
-                      <td class="px-3 py-1.5 font-bold"><%= c.city %></td>
-                      <td class="px-3 py-1.5 text-right font-black"><%= axis_number(c.median_sqm) %></td>
-                      <td class="px-3 py-1.5 text-right"><%= axis_number(c.median_price) %> z&#322;</td>
-                      <td class="px-3 py-1.5 text-right opacity-60"><%= c.count %></td>
-                      <td class="px-3 py-1.5">
-                        <div class="h-3 rounded-sm" style={"width: #{round(c.median_sqm / max_median * 100)}%; background: var(--viz-1)"}></div>
-                      </td>
-                    </tr>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          <% else %>
-            <div class="p-8 text-center text-xs opacity-50">No cities with 10+ qualifying listings for this filter</div>
-          <% end %>
-        </div>
-
-        <!-- Price Statistics -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <!-- Sale Prices -->
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-info/20">
-              <h2 class="text-sm font-bold uppercase tracking-wide">💰 Sale Prices (Sprzedaż)</h2>
-            </div>
-            <%= if @stats.sale_price_stats.count > 0 do %>
-              <div class="grid grid-cols-2 md:grid-cols-4 divide-x divide-base-content/20">
-                <div class="p-4 text-center">
-                  <div class="text-xl font-black text-info"><%= format_price_short(@stats.sale_price_stats.avg_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Avg Price</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-xl font-black"><%= format_price_short(@stats.sale_price_stats.avg_price_per_sqm) %>/m²</div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Avg per m²</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-lg font-black text-success"><%= format_price_short(@stats.sale_price_stats.min_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Min</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-lg font-black text-error"><%= format_price_short(@stats.sale_price_stats.max_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Max</div>
-                </div>
-              </div>
-              <div class="px-4 py-2 bg-base-200 text-xs text-center opacity-60">
-                Based on <%= @stats.sale_price_stats.count %> properties with price & area data
-              </div>
-            <% else %>
-              <div class="p-4 text-center opacity-50">No sale data available</div>
-            <% end %>
-          </div>
-
-          <!-- Rent Prices -->
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-warning/20">
-              <h2 class="text-sm font-bold uppercase tracking-wide">🏠 Rent Prices (Wynajem)</h2>
-            </div>
-            <%= if @stats.rent_price_stats.count > 0 do %>
-              <div class="grid grid-cols-2 md:grid-cols-4 divide-x divide-base-content/20">
-                <div class="p-4 text-center">
-                  <div class="text-xl font-black text-warning"><%= format_price_short(@stats.rent_price_stats.avg_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Avg Price</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-xl font-black"><%= format_price_short(@stats.rent_price_stats.avg_price_per_sqm) %>/m²</div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Avg per m²</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-lg font-black text-success"><%= format_price_short(@stats.rent_price_stats.min_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Min</div>
-                </div>
-                <div class="p-4 text-center">
-                  <div class="text-lg font-black text-error"><%= format_price_short(@stats.rent_price_stats.max_price) %></div>
-                  <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Max</div>
-                </div>
-              </div>
-              <div class="px-4 py-2 bg-base-200 text-xs text-center opacity-60">
-                Based on <%= @stats.rent_price_stats.count %> properties with price & area data
-              </div>
-            <% else %>
-              <div class="p-4 text-center opacity-50">No rent data available</div>
-            <% end %>
-          </div>
-        </div>
-
-        <!-- Price Explorer (combines property type, transaction type, and district filtering) -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-3 border-b-2 border-base-content bg-gradient-to-r from-primary/20 to-secondary/20">
-            <h2 class="text-sm font-bold uppercase tracking-wide">🔍 Price Explorer by District</h2>
-            <p class="text-[10px] opacity-60">Full archive incl. delisted listings • Filter by property type and transaction type • Outliers excluded (Sale: 30k-50M zł, Rent: 300-100k zł)</p>
-          </div>
-          
-          <!-- Filters -->
-          <div class="px-4 py-3 border-b border-base-content/20 bg-base-200/50">
-            <div class="flex flex-wrap gap-4 items-center">
-              <!-- Property Type Filter -->
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wide opacity-60">Property:</span>
-                <div class="flex flex-wrap gap-1">
-                  <%= for {type, count} <- @property_types do %>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <%= for item <- @filtered_district_prices do %>
+                <tr>
+                  <td>
                     <button
-                      phx-click="filter_property_type"
-                      phx-value-type={type}
-                      class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @selected_property_type == type, do: "bg-primary text-primary-content border-primary", else: "border-base-content/30 hover:bg-base-200"}"}
+                      type="button"
+                      class="inline-flex items-baseline gap-1 text-left font-semibold"
+                      phx-click="toggle_district"
+                      phx-value-district={item.district}
+                      aria-expanded={to_string(@expanded_district == item.district)}
                     >
-                      <%= type %> <span class="opacity-50">(<%= count %>)</span>
+                      <.icon
+                        name="hero-chevron-right-mini"
+                        class={["size-4 shrink-0 self-center transition-transform", @expanded_district == item.district && "rotate-90"]}
+                      />
+                      {item.district}
                     </button>
+                  </td>
+                  <%= for s <- if(item.mode == :both, do: [item.sale, item.rent], else: [item.stats]) do %>
+                    <td class={["is-num text-mid", item.mode == :both && "pl-9"]}>{group(s.count)}</td>
+                    <td class="is-num font-semibold">{short(s.avg_price)}</td>
+                    <td class="is-num">{short(s.min_price)}</td>
+                    <td class="is-num">{short(s.max_price)}</td>
+                    <td class="is-num">{short(s.avg_per_sqm)}</td>
                   <% end %>
-                </div>
-              </div>
-              
-              <!-- Transaction Type Filter -->
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wide opacity-60">Transaction:</span>
-                <div class="flex gap-1">
-                  <button
-                    phx-click="filter_transaction_type"
-                    phx-value-type="all"
-                    class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @selected_transaction_type == "all", do: "bg-base-content text-base-100 border-base-content", else: "border-base-content/30 hover:bg-base-200"}"}
-                  >
-                    All
-                  </button>
-                  <button
-                    phx-click="filter_transaction_type"
-                    phx-value-type="sprzedaż"
-                    class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @selected_transaction_type == "sprzedaż", do: "bg-info text-info-content border-info", else: "border-base-content/30 hover:bg-base-200"}"}
-                  >
-                    Sprzedaż
-                  </button>
-                  <button
-                    phx-click="filter_transaction_type"
-                    phx-value-type="wynajem"
-                    class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @selected_transaction_type == "wynajem", do: "bg-warning text-warning-content border-warning", else: "border-base-content/30 hover:bg-base-200"}"}
-                  >
-                    Wynajem
-                  </button>
-                </div>
-              </div>
-            </div>
-            
-            <!-- Second Row: Area and Room Filters -->
-            <div class="flex flex-wrap gap-4 items-center mt-3 pt-3 border-t border-base-content/10">
-              <!-- Area Filter -->
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wide opacity-60">Area m²:</span>
-                <form phx-change="filter_area" class="flex gap-1 items-center">
-                  <input 
-                    type="number" 
-                    name="min_area" 
-                    value={@min_area}
-                    placeholder="min"
-                    class="w-16 px-2 py-1 text-xs border border-base-content/30 bg-base-100 focus:border-primary focus:outline-none"
-                  />
-                  <span class="text-xs opacity-40">—</span>
-                  <input 
-                    type="number" 
-                    name="max_area" 
-                    value={@max_area}
-                    placeholder="max"
-                    class="w-16 px-2 py-1 text-xs border border-base-content/30 bg-base-100 focus:border-primary focus:outline-none"
-                  />
-                </form>
-                <!-- Quick area presets -->
-                <div class="flex gap-1">
-                  <button phx-click="set_area_preset" phx-value-preset="small" class={"px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer #{if @min_area == 20 and @max_area == 40, do: "bg-accent text-accent-content border-accent", else: "border-base-content/20 hover:bg-base-200"}"}>20-40</button>
-                  <button phx-click="set_area_preset" phx-value-preset="medium" class={"px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer #{if @min_area == 40 and @max_area == 60, do: "bg-accent text-accent-content border-accent", else: "border-base-content/20 hover:bg-base-200"}"}>40-60</button>
-                  <button phx-click="set_area_preset" phx-value-preset="large" class={"px-2 py-1 text-[10px] font-bold border transition-colors cursor-pointer #{if @min_area == 60 and @max_area == 100, do: "bg-accent text-accent-content border-accent", else: "border-base-content/20 hover:bg-base-200"}"}>60-100</button>
-                  <button phx-click="set_area_preset" phx-value-preset="clear" class="px-2 py-1 text-[10px] font-bold border border-base-content/20 hover:bg-base-200 transition-colors cursor-pointer">✕</button>
-                </div>
-              </div>
-              
-              <!-- Rooms Filter -->
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wide opacity-60">Rooms:</span>
-                <div class="flex gap-1">
-                  <button phx-click="filter_rooms" phx-value-rooms="1" class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @min_rooms == 1 and @max_rooms == 1, do: "bg-secondary text-secondary-content border-secondary", else: "border-base-content/30 hover:bg-base-200"}"}>1</button>
-                  <button phx-click="filter_rooms" phx-value-rooms="2" class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @min_rooms == 2 and @max_rooms == 2, do: "bg-secondary text-secondary-content border-secondary", else: "border-base-content/30 hover:bg-base-200"}"}>2</button>
-                  <button phx-click="filter_rooms" phx-value-rooms="3" class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @min_rooms == 3 and @max_rooms == 3, do: "bg-secondary text-secondary-content border-secondary", else: "border-base-content/30 hover:bg-base-200"}"}>3</button>
-                  <button phx-click="filter_rooms" phx-value-rooms="4+" class={"px-2 py-1 text-xs font-bold border transition-colors cursor-pointer #{if @min_rooms == 4 and @max_rooms == nil, do: "bg-secondary text-secondary-content border-secondary", else: "border-base-content/30 hover:bg-base-200"}"}>4+</button>
-                  <button phx-click="filter_rooms" phx-value-rooms="clear" class="px-2 py-1 text-xs font-bold border border-base-content/30 hover:bg-base-200 transition-colors cursor-pointer">All</button>
-                </div>
-              </div>
-              
-            </div>
-          </div>
-
-          <!-- Results Table -->
-          <%= if length(@filtered_district_prices) > 0 do %>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-base-200 border-b border-base-content/30">
-                  <%= if @selected_transaction_type == "all" do %>
-                    <tr>
-                      <th class="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wide">
-                        <.sort_header column="district" label="District" sort_by={@sort_by} sort_dir={@sort_dir} />
-                      </th>
-                      <th class="px-3 py-2 text-center text-[10px] font-bold uppercase tracking-wide text-info" colspan="5">Sprzedaż</th>
-                      <th class="px-3 py-2 text-center text-[10px] font-bold uppercase tracking-wide text-warning" colspan="5">Wynajem</th>
-                    </tr>
-                    <tr class="bg-base-100">
-                      <th class="px-3 py-1"></th>
-                      <th class="px-1 py-1"><.sort_header column="sale_count" label="#" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="sale_avg" label="Avg" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="sale_min" label="Min" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="sale_max" label="Max" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="sale_sqm" label="/m²" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="rent_count" label="#" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="rent_avg" label="Avg" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="rent_min" label="Min" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="rent_max" label="Max" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                      <th class="px-1 py-1"><.sort_header column="rent_sqm" label="/m²" sort_by={@sort_by} sort_dir={@sort_dir} small={true} /></th>
-                    </tr>
-                  <% else %>
-                    <tr>
-                      <th class="px-4 py-2 text-left"><.sort_header column="district" label="District" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                      <th class="px-2 py-2 text-center"><.sort_header column="count" label="#" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                      <th class="px-2 py-2 text-center"><.sort_header column="avg" label="Avg Price" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                      <th class="px-2 py-2 text-center"><.sort_header column="min" label="Min" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                      <th class="px-2 py-2 text-center"><.sort_header column="max" label="Max" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                      <th class="px-2 py-2 text-center"><.sort_header column="sqm" label="Avg/m²" sort_by={@sort_by} sort_dir={@sort_dir} /></th>
-                    </tr>
-                  <% end %>
-                </thead>
-                <tbody class="divide-y divide-base-content/20">
-                  <%= for item <- @filtered_district_prices do %>
-                    <%= if item.mode == :both do %>
-                      <tr 
-                        class={"hover:bg-base-200/50 cursor-pointer #{if @expanded_district == item.district, do: "bg-primary/10"}"}
-                        phx-click="toggle_district"
-                        phx-value-district={item.district}
-                      >
-                        <td class="px-3 py-2 font-bold text-sm">
-                          <span class="inline-flex items-center gap-1">
-                            <span class={"transition-transform #{if @expanded_district == item.district, do: "rotate-90"}"}>▶</span>
-                            <%= item.district %>
-                          </span>
-                        </td>
-                        <td class="px-1 py-2 text-center text-info text-xs"><%= item.sale.count %></td>
-                        <td class="px-1 py-2 text-center font-bold text-xs"><%= format_price_short(item.sale.avg_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] text-success"><%= format_price_short(item.sale.min_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] text-error"><%= format_price_short(item.sale.max_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] opacity-70"><%= format_price_short(item.sale.avg_per_sqm) %></td>
-                        <td class="px-1 py-2 text-center text-warning text-xs"><%= item.rent.count %></td>
-                        <td class="px-1 py-2 text-center font-bold text-xs"><%= format_price_short(item.rent.avg_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] text-success"><%= format_price_short(item.rent.min_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] text-error"><%= format_price_short(item.rent.max_price) %></td>
-                        <td class="px-1 py-2 text-center text-[10px] opacity-70"><%= format_price_short(item.rent.avg_per_sqm) %></td>
-                      </tr>
-                      <!-- Expanded properties row -->
-                      <%= if @expanded_district == item.district do %>
-                        <tr>
-                          <td colspan="11" class="p-0">
-                            <.district_properties_panel 
-                              properties={@district_properties} 
-                              district={item.district}
-                              transaction_type={@selected_transaction_type}
-                            />
-                          </td>
-                        </tr>
-                      <% end %>
-                    <% else %>
-                      <tr 
-                        class={"hover:bg-base-200/50 cursor-pointer #{if @expanded_district == item.district, do: "bg-primary/10"}"}
-                        phx-click="toggle_district"
-                        phx-value-district={item.district}
-                      >
-                        <td class="px-4 py-2 font-bold">
-                          <span class="inline-flex items-center gap-1">
-                            <span class={"transition-transform #{if @expanded_district == item.district, do: "rotate-90"}"}>▶</span>
-                            <%= item.district %>
-                          </span>
-                        </td>
-                        <td class={"px-2 py-2 text-center #{if item.transaction_type == "sprzedaż", do: "text-info", else: "text-warning"}"}><%= item.stats.count %></td>
-                        <td class="px-2 py-2 text-center font-bold"><%= format_price_short(item.stats.avg_price) %></td>
-                        <td class="px-2 py-2 text-center text-success"><%= format_price_short(item.stats.min_price) %></td>
-                        <td class="px-2 py-2 text-center text-error"><%= format_price_short(item.stats.max_price) %></td>
-                        <td class="px-2 py-2 text-center opacity-70"><%= format_price_short(item.stats.avg_per_sqm) %></td>
-                      </tr>
-                      <!-- Expanded properties row -->
-                      <%= if @expanded_district == item.district do %>
-                        <tr>
-                          <td colspan="6" class="p-0">
-                            <.district_properties_panel 
-                              properties={@district_properties} 
-                              district={item.district}
-                              transaction_type={@selected_transaction_type}
-                            />
-                          </td>
-                        </tr>
-                      <% end %>
-                    <% end %>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          <% else %>
-            <div class="p-8 text-center opacity-50">
-              <p class="text-sm">No data available for selected filters</p>
-            </div>
-          <% end %>
-        </div>
-
-        <!-- Sources & Cities Row (condensed) -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <!-- Sources -->
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-              <h2 class="text-sm font-bold uppercase tracking-wide">📡 Sources</h2>
-            </div>
-            <div class="p-4 flex gap-4">
-              <%= for {source, count} <- @stats.by_source do %>
-                <div class="flex-1 text-center">
-                  <div class="font-black text-2xl"><%= count %></div>
-                  <div class="text-xs font-bold uppercase opacity-60"><%= source %></div>
-                  <div class="text-[10px] opacity-40"><%= Float.round(count / max(@stats.active_properties, 1) * 100, 1) %>%</div>
-                </div>
+                </tr>
+                <tr :if={@expanded_district == item.district} class="hover:!bg-transparent">
+                  <td colspan={if item.mode == :both, do: 11, else: 6}>
+                    <.district_listings properties={@district_properties} district={item.district} />
+                  </td>
+                </tr>
               <% end %>
-            </div>
-          </div>
+            </tbody>
+          </table>
+        </div>
+      </.section>
 
-          <!-- Top Cities (condensed) -->
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-              <h2 class="text-sm font-bold uppercase tracking-wide">🏙️ Top Cities</h2>
-            </div>
-            <div class="p-4 flex gap-3 overflow-x-auto">
-              <%= for {{city, count}, index} <- Enum.with_index(Enum.take(@stats.top_cities, 5)) do %>
-                <div class={"text-center min-w-[60px] #{if index == 0, do: "text-primary"}"}>
-                  <div class="font-black text-xl"><%= count %></div>
-                  <div class="text-[10px] font-bold uppercase opacity-60 truncate"><%= city || "?" %></div>
-                </div>
-              <% end %>
-            </div>
+      <.section title="Average asking prices">
+        <:note>Active listings that give both a price and an area.</:note>
+        <div class="grid gap-10">
+          <div :for={{title, s} <- [{"Sale", @stats.sale_price_stats}, {"Rent", @stats.rent_price_stats}]}>
+            <h3>{title}</h3>
+            <p :if={s.count == 0} class="text-mid">No listings with a price and an area yet.</p>
+            <dl :if={s.count > 0} class="k-figs">
+              <.fig label="Average price, zł" hint={"over #{plural(s.count, "listing")}"} value={short(s.avg_price)} />
+              <.fig label="Average zł/m²" value={group(s.avg_price_per_sqm)} />
+              <.fig label="Lowest, zł" value={short(s.min_price)} />
+              <.fig label="Highest, zł" value={short(s.max_price)} />
+            </dl>
           </div>
         </div>
+      </.section>
 
-        <!-- Room Distribution -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-            <h2 class="text-sm font-bold uppercase tracking-wide">🛏️ Room Distribution</h2>
+      <.section title="What is listed">
+        <div class="grid gap-10 min-[861px]:grid-cols-3">
+          <div>
+            <h3>Sources</h3>
+            <table class="k-grid">
+              <tbody>
+                <tr :for={{source, count} <- @stats.by_source}>
+                  <td>{source_name(source)}</td>
+                  <td class="is-num font-semibold">{group(count)}</td>
+                  <td class="is-num text-mid">{share(count, @stats.active_properties)}%</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <%= if length(@stats.room_distribution) > 0 do %>
-            <div class="p-4">
-              <div class="flex items-end gap-2" style="height: 120px;">
-                <%= for {rooms, count} <- @stats.room_distribution do %>
-                  <div class="flex-1 flex flex-col items-center h-full">
-                    <div class="text-xs font-bold mb-1"><%= count %></div>
-                    <div class="flex-1 w-full flex flex-col justify-end">
-                      <div 
-                        class="w-full bg-primary/80 hover:bg-primary transition-colors rounded-t min-h-[4px]"
-                        style={"height: #{calc_bar_height(@stats.room_distribution, count)}px"}
-                        title={"#{rooms} rooms: #{count} properties"}
-                      ></div>
-                    </div>
-                    <div class="text-xs font-bold mt-2 opacity-60"><%= rooms %></div>
-                  </div>
-                <% end %>
-              </div>
-              <div class="text-center text-xs opacity-50 mt-2">Number of rooms</div>
-            </div>
-          <% else %>
-            <div class="p-4 text-center opacity-50">No room data available</div>
-          <% end %>
-        </div>
-
-        <!-- Data Quality -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-            <h2 class="text-sm font-bold uppercase tracking-wide">📊 Data Quality</h2>
+          <div>
+            <h3>Cities with most listings</h3>
+            <table class="k-grid">
+              <tbody>
+                <tr :for={{city, count} <- Enum.take(@stats.top_cities, 5)}>
+                  <td>{city || "Not given"}</td>
+                  <td class="is-num font-semibold">{group(count)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 divide-x divide-base-content/20">
-            <div class="p-4">
-              <div class="flex items-end gap-2">
-                <span class="font-black text-2xl"><%= @stats.with_price %></span>
-                <span class="text-xs font-bold text-success mb-1"><%= Float.round(@stats.with_price / max(@stats.active_properties, 1) * 100, 0) %>%</span>
-              </div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">With Price</div>
-              <div class="mt-2 h-2 bg-base-300 rounded">
-                <div class="h-2 bg-success rounded" style={"width: #{Float.round(@stats.with_price / max(@stats.active_properties, 1) * 100, 0)}%"}></div>
-              </div>
-              <div class="text-[10px] text-error mt-1"><%= @stats.missing_price %> missing</div>
-            </div>
-            <div class="p-4">
-              <div class="flex items-end gap-2">
-                <span class="font-black text-2xl"><%= @stats.with_area %></span>
-                <span class="text-xs font-bold text-success mb-1"><%= Float.round(@stats.with_area / max(@stats.active_properties, 1) * 100, 0) %>%</span>
-              </div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">With Area</div>
-              <div class="mt-2 h-2 bg-base-300 rounded">
-                <div class="h-2 bg-success rounded" style={"width: #{Float.round(@stats.with_area / max(@stats.active_properties, 1) * 100, 0)}%"}></div>
-              </div>
-              <div class="text-[10px] text-error mt-1"><%= @stats.missing_area %> missing</div>
-            </div>
-            <div class="p-4">
-              <div class="flex items-end gap-2">
-                <span class="font-black text-2xl"><%= @stats.with_rooms %></span>
-                <span class="text-xs font-bold text-warning mb-1"><%= Float.round(@stats.with_rooms / max(@stats.active_properties, 1) * 100, 0) %>%</span>
-              </div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">With Rooms</div>
-              <div class="mt-2 h-2 bg-base-300 rounded">
-                <div class="h-2 bg-warning rounded" style={"width: #{Float.round(@stats.with_rooms / max(@stats.active_properties, 1) * 100, 0)}%"}></div>
-              </div>
-              <div class="text-[10px] text-error mt-1"><%= @stats.missing_rooms %> missing</div>
-            </div>
-            <div class="p-4">
-              <div class="flex items-end gap-2">
-                <span class="font-black text-2xl"><%= @stats.geocoded_count %></span>
-                <span class="text-xs font-bold text-info mb-1"><%= Float.round(@stats.geocoded_percentage, 0) %>%</span>
-              </div>
-              <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">With Location</div>
-              <div class="mt-2 h-2 bg-base-300 rounded">
-                <div class="h-2 bg-info rounded" style={"width: #{Float.round(@stats.geocoded_percentage, 0)}%"}></div>
-              </div>
-              <div class="text-[10px] text-error mt-1"><%= @stats.missing_location %> missing</div>
-            </div>
-          </div>
-          <div class="px-4 py-2 bg-base-200 border-t border-base-content/20">
-            <div class="flex justify-between items-center">
-              <span class="text-xs font-bold uppercase tracking-wide opacity-60">Complete Data (all fields)</span>
-              <span class="font-black text-lg"><%= @stats.complete_data %> <span class="text-xs font-normal opacity-60">(<%= Float.round(@stats.complete_data / max(@stats.active_properties, 1) * 100, 1) %>%)</span></span>
-            </div>
+          <div>
+            <h3>Number of rooms</h3>
+            <p :if={@stats.room_distribution == []} class="text-mid">No listing gives its rooms yet.</p>
+            <.columns
+              :if={@stats.room_distribution != []}
+              label="Listings by number of rooms"
+              bars={for {rooms, count} <- @stats.room_distribution, do: %{label: rooms, total: count, parts: [{count, source_color("olx")}]}}
+            />
           </div>
         </div>
+      </.section>
 
-        <!-- Recent Activity (condensed bar view) -->
-        <div class="bg-base-100 border-2 border-base-content mb-6">
-          <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-            <h2 class="text-sm font-bold uppercase tracking-wide">📅 Last 7 Days</h2>
-          </div>
-          <div class="p-4">
-            <div class="flex items-end justify-between gap-2" style="height: 80px;">
-              <%= for day <- Enum.reverse(@stats.recent_activity) do %>
-                <% max_total = Enum.max_by(@stats.recent_activity, & &1.total).total %>
-                <% height_pct = if max_total > 0, do: day.total / max_total * 100, else: 0 %>
-                <div class="flex-1 flex flex-col items-center h-full">
-                  <div class="text-[10px] font-bold mb-1"><%= day.total %></div>
-                  <div class="flex-1 w-full flex flex-col justify-end">
-                    <div class="w-full rounded-t flex flex-col overflow-hidden" style={"height: #{trunc(height_pct * 0.6)}px; min-height: 4px;"}>
-                      <div class="bg-primary flex-1" title={"OLX: #{day.olx}"}></div>
-                      <div class="bg-secondary flex-1" title={"Otodom: #{day.otodom}"}></div>
-                    </div>
-                  </div>
-                  <div class="text-[9px] opacity-50 mt-1"><%= String.slice(day.date, 5, 5) %></div>
-                </div>
-              <% end %>
-            </div>
-            <div class="flex gap-4 mt-3 justify-center text-[10px]">
-              <span><span class="inline-block w-3 h-3 bg-primary mr-1"></span> OLX</span>
-              <span><span class="inline-block w-3 h-3 bg-secondary mr-1"></span> Otodom</span>
-            </div>
-          </div>
+      <.section title="How complete the data is">
+        <:note>
+          {group(@stats.complete_data)} active listings ({share(@stats.complete_data, @stats.active_properties)}%) have all four.
+        </:note>
+        <table class="k-grid">
+          <tbody>
+            <tr :for={
+              {name, count, missing} <- [
+                {"Price", @stats.with_price, @stats.missing_price},
+                {"Area", @stats.with_area, @stats.missing_area},
+                {"Rooms", @stats.with_rooms, @stats.missing_rooms},
+                {"Location", @stats.geocoded_count, @stats.missing_location}
+              ]
+            }>
+              <td class="font-semibold">{name}</td>
+              <td class="w-1/3"><.meter pct={share(count, @stats.active_properties)} /></td>
+              <td class="is-num font-semibold">{round(share(count, @stats.active_properties))}%</td>
+              <td class="is-num">{group(count)}</td>
+              <td class="is-num text-mid">{group(missing)} missing</td>
+            </tr>
+          </tbody>
+        </table>
+      </.section>
+
+      <.section :if={@stats.price_drops != []} title="Recent price drops">
+        <:note>
+          Last 7 days. The largest ones are under <.link href={~p"/deals?view=drops"} class="k-link">Deals</.link>.
+        </:note>
+        <div class="k-wide overflow-x-auto">
+          <table class="k-grid">
+            <thead>
+              <tr>
+                <th>Property</th>
+                <th>City</th>
+                <th class="is-num">New price, zł</th>
+                <th class="is-num">Change</th>
+                <th class="is-num">Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={{property, history} <- @stats.price_drops}>
+                <td class="font-semibold">
+                  <a class="k-title !text-[15px]" href={property.url} target="_blank" rel="noopener">{property.title}</a>
+                </td>
+                <td>{property.city || "—"}</td>
+                <td class="is-num">{group(history.price)}</td>
+                <td class="is-num font-semibold">{signed(history.change_percentage |> Decimal.to_float() |> Float.round(1))}</td>
+                <td class="is-num text-mid">{Calendar.strftime(history.detected_at, "%Y-%m-%d")}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-
-        <!-- Price Drops -->
-        <%= if length(@stats.price_drops) > 0 do %>
-          <div class="bg-base-100 border-2 border-base-content">
-            <div class="px-4 py-2 border-b-2 border-base-content bg-base-200">
-              <h2 class="text-sm font-bold uppercase tracking-wide">Recent Price Drops</h2>
-              <p class="text-[10px] opacity-60">Properties with price reductions in the last 7 days</p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-base-200 border-b border-base-content/30">
-                  <tr>
-                    <th class="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wide">Property</th>
-                    <th class="px-4 py-2 text-left text-[10px] font-bold uppercase tracking-wide">Location</th>
-                    <th class="px-4 py-2 text-right text-[10px] font-bold uppercase tracking-wide">New Price</th>
-                    <th class="px-4 py-2 text-right text-[10px] font-bold uppercase tracking-wide">Change</th>
-                    <th class="px-4 py-2 text-right text-[10px] font-bold uppercase tracking-wide">Date</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-base-content/20">
-                  <%= for {property, price_history} <- @stats.price_drops do %>
-                    <tr class="hover:bg-base-200/50">
-                      <td class="px-4 py-2 max-w-[200px] truncate font-medium"><%= property.title %></td>
-                      <td class="px-4 py-2"><%= property.city || "—" %></td>
-                      <td class="px-4 py-2 text-right font-bold"><%= format_price(price_history.price) %></td>
-                      <td class="px-4 py-2 text-right">
-                        <span class="px-2 py-0.5 text-xs font-bold bg-success text-success-content">
-                          <%= Float.round(Decimal.to_float(price_history.change_percentage), 1) %>%
-                        </span>
-                      </td>
-                      <td class="px-4 py-2 text-right text-xs opacity-60"><%= Calendar.strftime(price_history.detected_at, "%Y-%m-%d") %></td>
-                    </tr>
-                  <% end %>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        <% end %>
-      </div>
-    </div>
+      </.section>
     </.app>
+    """
+  end
+
+  defp share(count, total), do: Float.round(count / max(total, 1) * 100, 1)
+
+  defp short(nil), do: "—"
+  defp short(%Decimal{} = price), do: price |> Decimal.to_float() |> axis_number()
+
+  defp rooms_choice(nil, nil), do: "clear"
+  defp rooms_choice(4, nil), do: "4+"
+  defp rooms_choice(n, n), do: to_string(n)
+  defp rooms_choice(_, _), do: nil
+
+  defp area_choice(nil, nil), do: "clear"
+  defp area_choice(20, 40), do: "small"
+  defp area_choice(40, 60), do: "medium"
+  defp area_choice(60, 100), do: "large"
+  defp area_choice(_, _), do: nil
+
+  defp district_sort(column, column, :desc), do: "descending"
+  defp district_sort(column, column, _), do: "ascending"
+  defp district_sort(_, _, _), do: "none"
+
+  defp district_columns("all") do
+    [{"district", "District"}] ++
+      for kind <- ["sale", "rent"],
+          {column, label} <- [{"count", "Listings"}, {"avg", "Average"}, {"min", "Lowest"}, {"max", "Highest"}, {"sqm", "zł/m²"}] do
+        {"#{kind}_#{column}", label}
+      end
+  end
+
+  defp district_columns(_) do
+    [{"district", "District"}, {"count", "Listings"}, {"avg", "Average, zł"}, {"min", "Lowest, zł"}, {"max", "Highest, zł"}, {"sqm", "Average zł/m²"}]
+  end
+
+  attr :label, :string, required: true
+  attr :bars, :list, required: true, doc: "maps of label, total and parts: [{count, color}]"
+
+  # Small column chart with the number printed on every column
+  defp columns(assigns) do
+    assigns = assign(assigns, :max, assigns.bars |> Enum.map(& &1.total) |> Enum.max(fn -> 1 end) |> max(1))
+
+    ~H"""
+    <ul class="flex items-end gap-1.5" aria-label={@label}>
+      <li :for={bar <- @bars} class="min-w-0 flex-1 text-center">
+        <span class="text-[13px] font-semibold">{group(bar.total)}</span>
+        <span class="mt-1 flex flex-col-reverse gap-px" style={"height: #{max(round(bar.total / @max * 120), 1)}px"}>
+          <span :for={{count, color} <- bar.parts} :if={count > 0} class="block min-h-px" style={"flex: #{count}; background: #{color}"}></span>
+        </span>
+        <span class="mt-1.5 block text-[13px] text-mid">{bar.label}</span>
+      </li>
+    </ul>
     """
   end
 
@@ -881,19 +554,20 @@ defmodule RzeczywiscieWeb.StatsLive do
 
   @chart_w 560
   @chart_h 200
-  @pad_l 46
+  @pad_l 64
   @pad_r 10
+  @trend_pad_r 74
   @pad_t 12
   @pad_b 24
 
   defp trend_chart(assigns) do
     rows = assigns.rows
-    plot_w = @chart_w - @pad_l - @pad_r
+    plot_w = @chart_w - @pad_l - @trend_pad_r
     plot_h = @chart_h - @pad_t - @pad_b
 
     if length(rows) < 2 do
       ~H"""
-      <div class="p-8 text-center text-xs opacity-50">Not enough monthly data yet — check back after a few scrape cycles</div>
+      <p class="text-mid">Needs at least two months of listings.</p>
       """
     else
       vals = Enum.map(rows, & &1.value)
@@ -919,15 +593,15 @@ defmodule RzeczywiscieWeb.StatsLive do
       ticks =
         Enum.map(1..3, fn i ->
           v = dmin + (dmax - dmin) * i / 4
-          %{y: Float.round(@pad_t + plot_h - i / 4 * plot_h, 1), label: axis_number(v)}
+          %{y: Float.round(@pad_t + plot_h - i / 4 * plot_h, 1), label: group(v)}
         end)
 
-      # label roughly 6 x-axis months, always including first and last
-      step = max(div(n - 1, 5), 1)
+      # label at most 6 months, counted back from the latest so labels never touch
+      step = max(ceil((n - 1) / 5), 1)
       x_labels =
         pts
         |> Enum.with_index()
-        |> Enum.filter(fn {_, i} -> rem(i, step) == 0 or i == n - 1 end)
+        |> Enum.filter(fn {_, i} -> rem(n - 1 - i, step) == 0 end)
         |> Enum.map(fn {pt, _} -> pt end)
 
       last = List.last(pts)
@@ -943,28 +617,28 @@ defmodule RzeczywiscieWeb.StatsLive do
         )
 
       ~H"""
-      <svg viewBox="0 0 560 200" class="w-full" role="img" aria-label={@label}>
+      <div class="k-chart"><svg viewBox="0 0 560 200" role="img" aria-label={@label}>
         <%= for tick <- @ticks do %>
-          <line x1="46" y1={tick.y} x2="550" y2={tick.y} class="stroke-base-content/10" stroke-width="1" />
-          <text x="40" y={tick.y + 3} text-anchor="end" class="fill-base-content/50" font-size="9"><%= tick.label %></text>
+          <line x1="64" y1={tick.y} x2="486" y2={tick.y} stroke="#e4e6ea" stroke-width="1" />
+          <text x="58" y={tick.y + 4} text-anchor="end" fill="#5b606b"><%= tick.label %></text>
         <% end %>
-        <line x1="46" y1={@baseline_y} x2="550" y2={@baseline_y} class="stroke-base-content/25" stroke-width="1" />
+        <line x1="64" y1={@baseline_y} x2="486" y2={@baseline_y} stroke="#b9bdc5" stroke-width="1" />
         <%= for pt <- @x_labels do %>
-          <text x={pt.x} y="194" text-anchor="middle" class="fill-base-content/50" font-size="9"><%= short_month(pt.row.month) %></text>
+          <text x={pt.x} y="194" text-anchor="middle" fill="#5b606b"><%= short_month(pt.row.month) %></text>
         <% end %>
-        <polyline points={@poly} fill="none" stroke={@color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        <polyline points={@poly} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
         <%= for pt <- @pts do %>
           <g>
             <circle cx={pt.x} cy={pt.y} r="9" fill="transparent">
-              <title><%= "#{short_month(pt.row.month)}: #{axis_number(pt.row.value)} #{@unit} (#{pt.row.count} listings)" %></title>
+              <title><%= "#{short_month(pt.row.month)}: #{group(pt.row.value)} #{@unit} (#{pt.row.count} listings)" %></title>
             </circle>
-            <circle cx={pt.x} cy={pt.y} r="2.5" fill={@color} pointer-events="none" />
+            <circle cx={pt.x} cy={pt.y} r="2.5" fill="currentColor" pointer-events="none" />
           </g>
         <% end %>
-        <text x={min(@last.x, 548)} y={max(@last.y - 8, 10)} text-anchor="end" class="fill-base-content" font-size="10" font-weight="bold">
-          <%= axis_number(@last.row.value) %> <%= @unit %>
+        <text x={@last.x + 9} y={@last.y + 4} fill="#0d0f14" font-weight="700">
+          {group(@last.row.value)}
         </text>
-      </svg>
+      </svg></div>
       """
     end
   end
@@ -976,7 +650,7 @@ defmodule RzeczywiscieWeb.StatsLive do
 
     if rows == [] do
       ~H"""
-      <div class="p-8 text-center text-xs opacity-50">No data yet</div>
+      <p class="text-mid">No listings yet.</p>
       """
     else
       n = length(rows)
@@ -1004,19 +678,19 @@ defmodule RzeczywiscieWeb.StatsLive do
           %{x: x, month: r.month, total: r.olx + r.otodom + r.other, rects: rects}
         end)
 
-      step = max(div(n - 1, 5), 1)
+      step = max(ceil((n - 1) / 5), 1)
 
       x_labels =
         bars
         |> Enum.with_index()
-        |> Enum.filter(fn {_, i} -> rem(i, step) == 0 or i == n - 1 end)
+        |> Enum.filter(fn {_, i} -> rem(n - 1 - i, step) == 0 end)
         |> Enum.map(fn {b, _} -> b end)
 
       ticks =
         Enum.map(1..3, fn i ->
           %{
             y: Float.round(@pad_t + plot_h - i / 4 * plot_h, 1),
-            label: axis_number(vmax * i / 4)
+            label: group(vmax * i / 4)
           }
         end)
 
@@ -1024,35 +698,34 @@ defmodule RzeczywiscieWeb.StatsLive do
         assign(assigns, bars: bars, bar_w: bar_w, ticks: ticks, x_labels: x_labels, baseline_y: @pad_t + plot_h)
 
       ~H"""
-      <svg viewBox="0 0 560 200" class="w-full" role="img" aria-label="New listings per month by source">
+      <div class="k-chart"><svg viewBox="0 0 560 200" role="img" aria-label="New listings per month by source">
         <%= for tick <- @ticks do %>
-          <line x1="46" y1={tick.y} x2="550" y2={tick.y} class="stroke-base-content/10" stroke-width="1" />
-          <text x="40" y={tick.y + 3} text-anchor="end" class="fill-base-content/50" font-size="9"><%= tick.label %></text>
+          <line x1="64" y1={tick.y} x2="550" y2={tick.y} stroke="#e4e6ea" stroke-width="1" />
+          <text x="58" y={tick.y + 4} text-anchor="end" fill="#5b606b"><%= tick.label %></text>
         <% end %>
-        <line x1="46" y1={@baseline_y} x2="550" y2={@baseline_y} class="stroke-base-content/25" stroke-width="1" />
+        <line x1="64" y1={@baseline_y} x2="550" y2={@baseline_y} stroke="#b9bdc5" stroke-width="1" />
         <%= for bar <- @bars do %>
           <g>
             <%= for rect <- bar.rects do %>
               <rect x={rect.x} y={rect.y} width={@bar_w} height={rect.h} rx="1" fill={source_color(rect.source)} />
             <% end %>
             <rect x={bar.x} y="12" width={@bar_w} height="164" fill="transparent">
-              <title><%= "#{short_month(bar.month)}: #{bar.total} listings (#{Enum.map_join(bar.rects, ", ", &"#{&1.source} #{&1.count}")})" %></title>
+              <title><%= "#{short_month(bar.month)}: #{bar.total} listings (#{Enum.map_join(bar.rects, ", ", &"#{source_name(&1.source)} #{&1.count}")})" %></title>
             </rect>
           </g>
         <% end %>
         <%= for bar <- @x_labels do %>
-          <text x={bar.x + @bar_w / 2} y="194" text-anchor="middle" class="fill-base-content/50" font-size="9"><%= short_month(bar.month) %></text>
+          <text x={bar.x + @bar_w / 2} y="194" text-anchor="middle" fill="#5b606b"><%= short_month(bar.month) %></text>
         <% end %>
-      </svg>
+      </svg></div>
       """
     end
   end
 
-  # Palette validated with dataviz six-checks for light+dark surfaces
-  # (blue #2a78d6 / aqua #1baf7a / yellow #eda100)
-  defp source_color("olx"), do: "var(--viz-1)"
-  defp source_color("otodom"), do: "var(--viz-2)"
-  defp source_color(_), do: "var(--viz-3)"
+  # Tones far enough apart to tell stacked bars from each other
+  defp source_color("olx"), do: "#0d0f14"
+  defp source_color("otodom"), do: "#9399a4"
+  defp source_color(_), do: "#d3d6dc"
 
   defp axis_number(v) when is_number(v) do
     cond do
@@ -1072,117 +745,43 @@ defmodule RzeczywiscieWeb.StatsLive do
 
   defp short_month(other), do: other
 
-  attr :column, :string, required: true
-  attr :label, :string, required: true
-  attr :sort_by, :string, required: true
-  attr :sort_dir, :atom, required: true
-  attr :small, :boolean, default: false
-
-  defp sort_header(assigns) do
-    ~H"""
-    <button
-      phx-click="sort_prices"
-      phx-value-column={@column}
-      class={[
-        "flex items-center gap-1 cursor-pointer hover:text-primary transition-colors",
-        if(@small, do: "text-[9px] font-bold uppercase opacity-60", else: "text-[10px] font-bold uppercase tracking-wide")
-      ]}
-    >
-      <%= @label %>
-      <%= if @sort_by == @column do %>
-        <span class="text-primary">
-          <%= if @sort_dir == :desc, do: "↓", else: "↑" %>
-        </span>
-      <% end %>
-    </button>
-    """
-  end
-
   attr :properties, :list, required: true
   attr :district, :string, required: true
-  attr :transaction_type, :string, required: true
 
-  defp district_properties_panel(assigns) do
+  defp district_listings(assigns) do
     ~H"""
-    <div class="bg-base-200/50 border-t border-b border-base-content/20">
-      <div class="px-4 py-2 border-b border-base-content/10 bg-base-300/50">
-        <span class="text-xs font-bold uppercase tracking-wide opacity-60">
-          📋 Listings in <%= @district %> 
-          <span class="font-normal">(<%= length(@properties) %> shown, max 20)</span>
-        </span>
-      </div>
-      
-      <%= if length(@properties) == 0 do %>
-        <div class="p-4 text-center text-sm opacity-50">
-          No properties found with current filters
-        </div>
-      <% else %>
-        <div class="max-h-[400px] overflow-y-auto">
-          <table class="w-full text-xs">
-            <thead class="bg-base-300/30 sticky top-0">
-              <tr>
-                <th class="px-3 py-1.5 text-left font-bold uppercase tracking-wide opacity-60">Title</th>
-                <th class="px-2 py-1.5 text-center font-bold uppercase tracking-wide opacity-60">Type</th>
-                <th class="px-2 py-1.5 text-right font-bold uppercase tracking-wide opacity-60">Price</th>
-                <th class="px-2 py-1.5 text-right font-bold uppercase tracking-wide opacity-60">Area</th>
-                <th class="px-2 py-1.5 text-center font-bold uppercase tracking-wide opacity-60">Rooms</th>
-                <th class="px-2 py-1.5 text-right font-bold uppercase tracking-wide opacity-60">/m²</th>
-                <th class="px-2 py-1.5 text-center font-bold uppercase tracking-wide opacity-60">Source</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-base-content/10">
-              <%= for prop <- @properties do %>
-                <tr class="hover:bg-base-100/50">
-                  <td class="px-3 py-2 max-w-[300px]">
-                    <a 
-                      href={prop.url} 
-                      target="_blank" 
-                      class="text-primary hover:underline truncate block"
-                      title={prop.title}
-                    >
-                      <%= truncate_title(prop.title, 50) %>
-                    </a>
-                    <%= if prop[:active] == false do %>
-                      <span class="text-[9px] font-bold uppercase px-1 border border-base-content/30 opacity-50">delisted</span>
-                    <% end %>
-                  </td>
-                  <td class={"px-2 py-2 text-center #{if prop.transaction_type == "sprzedaż", do: "text-info", else: "text-warning"}"}>
-                    <%= if prop.transaction_type == "sprzedaż", do: "Sale", else: "Rent" %>
-                  </td>
-                  <td class="px-2 py-2 text-right font-bold">
-                    <%= format_price_short(prop.price) %>
-                  </td>
-                  <td class="px-2 py-2 text-right">
-                    <%= if prop.area_sqm, do: "#{Decimal.round(prop.area_sqm, 0)} m²", else: "—" %>
-                  </td>
-                  <td class="px-2 py-2 text-center">
-                    <%= prop.rooms || "—" %>
-                  </td>
-                  <td class="px-2 py-2 text-right opacity-70">
-                    <%= if prop.price && prop.area_sqm && Decimal.compare(prop.area_sqm, Decimal.new(0)) == :gt do %>
-                      <%= format_price_short(Decimal.div(prop.price, prop.area_sqm)) %>
-                    <% else %>
-                      —
-                    <% end %>
-                  </td>
-                  <td class="px-2 py-2 text-center">
-                    <span class={"px-1.5 py-0.5 text-[10px] font-bold uppercase rounded #{if prop.source == "olx", do: "bg-primary/20 text-primary", else: "bg-secondary/20 text-secondary"}"}>
-                      <%= prop.source %>
-                    </span>
-                  </td>
-                </tr>
-              <% end %>
-            </tbody>
-          </table>
-        </div>
-      <% end %>
+    <p :if={@properties == []} class="py-3 text-mid">No listings in {@district} match.</p>
+    <div :if={@properties != []} class="k-scroll pb-5 pl-5" tabindex="0" role="region" aria-label={"Listings in #{@district}"}>
+      <table class="k-grid">
+        <thead>
+          <tr>
+            <th>{@district}, {length(@properties)} shown, 20 at most</th>
+            <th>Offer</th>
+            <th class="is-num">Price, zł</th>
+            <th class="is-num">m²</th>
+            <th class="is-num">Rooms</th>
+            <th class="is-num">zł/m²</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={p <- @properties}>
+            <td>
+              <a href={p.url} target="_blank" rel="noopener" class="font-semibold hover:underline">{p.title}</a>
+              <span :if={p[:active] == false} class="k-tag is-soft inline-block">Offline</span>
+            </td>
+            <td class="whitespace-nowrap">{offer_name(p.transaction_type)}</td>
+            <td class="is-num font-semibold">{group(p.price)}</td>
+            <td class="is-num">{group(p.area_sqm)}</td>
+            <td class="is-num">{p.rooms || "—"}</td>
+            <td class="is-num">{group(per_sqm(p))}</td>
+            <td class="whitespace-nowrap text-mid"><.source_link url={p.url} source={p.source} /></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     """
   end
-
-  defp truncate_title(nil, _), do: "—"
-  defp truncate_title(title, max_length) when byte_size(title) <= max_length, do: title
-  defp truncate_title(title, max_length), do: String.slice(title, 0, max_length) <> "…"
 
   @impl true
   def handle_event("city_property_type", %{"type" => type}, socket) do
@@ -1304,6 +903,24 @@ defmodule RzeczywiscieWeb.StatsLive do
     {:noreply, socket}
   end
 
+  @impl true
+  def handle_event("sort_prices", %{"column" => column}, socket) do
+    # Toggle direction if same column, otherwise default to desc
+    new_dir = if socket.assigns.sort_by == column do
+      if socket.assigns.sort_dir == :desc, do: :asc, else: :desc
+    else
+      :desc
+    end
+    
+    socket =
+      socket
+      |> assign(:sort_by, column)
+      |> assign(:sort_dir, new_dir)
+      |> sort_filtered_prices()
+
+    {:noreply, socket}
+  end
+
   defp parse_int_or_nil(""), do: nil
   defp parse_int_or_nil(nil), do: nil
   defp parse_int_or_nil(str) when is_binary(str) do
@@ -1335,24 +952,6 @@ defmodule RzeczywiscieWeb.StatsLive do
     |> assign(:expanded_district, nil)
     |> assign(:district_properties, [])
     |> sort_filtered_prices()
-  end
-
-  @impl true
-  def handle_event("sort_prices", %{"column" => column}, socket) do
-    # Toggle direction if same column, otherwise default to desc
-    new_dir = if socket.assigns.sort_by == column do
-      if socket.assigns.sort_dir == :desc, do: :asc, else: :desc
-    else
-      :desc
-    end
-    
-    socket =
-      socket
-      |> assign(:sort_by, column)
-      |> assign(:sort_dir, new_dir)
-      |> sort_filtered_prices()
-
-    {:noreply, socket}
   end
 
   # Market analytics over ALL properties (including delisted ones) - the
@@ -2063,55 +1662,5 @@ defmodule RzeczywiscieWeb.StatsLive do
     end
 
     Repo.all(base_query)
-  end
-
-  defp format_price(price) when is_nil(price), do: "N/A"
-
-  defp format_price(price) do
-    price
-    |> Decimal.to_float()
-    |> Float.round(0)
-    |> then(fn p ->
-      "#{trunc(p)} zł"
-    end)
-  end
-
-  defp format_price_short(nil), do: "—"
-
-  defp format_price_short(price) do
-    value = Decimal.to_float(price)
-    
-    cond do
-      value >= 1_000_000 ->
-        "#{Float.round(value / 1_000_000, 1)}M zł"
-      value >= 1_000 ->
-        "#{Float.round(value / 1_000, 0)}k zł"
-      true ->
-        "#{trunc(value)} zł"
-    end
-  end
-
-  defp calc_bar_height(distribution, count) do
-    max_count = distribution |> Enum.map(fn {_, c} -> c end) |> Enum.max(fn -> 1 end)
-    max_height = 80  # pixels
-    min_height = 4   # minimum visible bar
-    
-    if max_count > 0 do
-      height = count / max_count * max_height
-      trunc(max(height, min_height))
-    else
-      min_height
-    end
-  end
-  
-  defp format_time_ago(datetime) do
-    diff_seconds = DateTime.diff(DateTime.utc_now(), datetime)
-    
-    cond do
-      diff_seconds < 60 -> "just now"
-      diff_seconds < 3600 -> "#{div(diff_seconds, 60)}m ago"
-      diff_seconds < 86400 -> "#{div(diff_seconds, 3600)}h ago"
-      true -> "#{div(diff_seconds, 86400)}d ago"
-    end
   end
 end

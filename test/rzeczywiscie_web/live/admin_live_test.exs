@@ -120,12 +120,13 @@ defmodule RzeczywiscieWeb.AdminLiveTest do
 
     assert html =~ "LLMAnalysis"
     assert html =~ "limit=30"
-    assert html =~ "42s"
+    # 43s when the clock passes a whole second between the insert and the render
+    assert html =~ ~r/4[23]s/
 
     # running_for is recomputed inside the snapshot, so a tick re-renders the
     # duration even though the job row itself is unchanged
     send(view.pid, :tick_jobs)
-    assert render(view) =~ ~r/4[23]s/
+    assert render(view) =~ ~r/4[2-4]s/
   end
 
   test "progress reported by a worker and finished jobs appear in the panel", %{conn: conn} do

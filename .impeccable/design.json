@@ -1,0 +1,478 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T11:47:43Z",
+  "title": "Design System: Kruk",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "#0d0f14",
+        "tonalRamp": [
+          "oklch(15% 0.007 268)",
+          "oklch(26% 0.009 268)",
+          "oklch(38% 0.011 268)",
+          "oklch(49% 0.011 268)",
+          "oklch(61% 0.011 268)",
+          "oklch(72% 0.010 268)",
+          "oklch(84% 0.008 268)",
+          "oklch(95% 0.004 268)"
+        ]
+      },
+      "mid": {
+        "role": "neutral",
+        "displayName": "Mid",
+        "canonical": "#5b606b",
+        "tonalRamp": [
+          "oklch(15% 0.011 266)",
+          "oklch(26% 0.015 266)",
+          "oklch(38% 0.019 266)",
+          "oklch(49% 0.019 266)",
+          "oklch(61% 0.019 266)",
+          "oklch(72% 0.017 266)",
+          "oklch(84% 0.013 266)",
+          "oklch(95% 0.007 266)"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "#6f7580",
+        "tonalRamp": [
+          "oklch(15% 0.011 263)",
+          "oklch(26% 0.015 263)",
+          "oklch(38% 0.018 263)",
+          "oklch(49% 0.018 263)",
+          "oklch(61% 0.018 263)",
+          "oklch(72% 0.017 263)",
+          "oklch(84% 0.013 263)",
+          "oklch(95% 0.007 263)"
+        ]
+      },
+      "wash": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "#f3f4f6",
+        "tonalRamp": [
+          "oklch(15% 0.002 265)",
+          "oklch(26% 0.002 265)",
+          "oklch(38% 0.003 265)",
+          "oklch(49% 0.003 265)",
+          "oklch(61% 0.003 265)",
+          "oklch(72% 0.003 265)",
+          "oklch(84% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "track": {
+        "role": "neutral",
+        "displayName": "Track",
+        "canonical": "#eceef1",
+        "tonalRamp": [
+          "oklch(15% 0.003 258)",
+          "oklch(26% 0.004 258)",
+          "oklch(38% 0.005 258)",
+          "oklch(49% 0.005 258)",
+          "oklch(61% 0.005 258)",
+          "oklch(72% 0.004 258)",
+          "oklch(84% 0.003 258)",
+          "oklch(95% 0.002 258)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "ink-hover": {
+        "role": "neutral",
+        "displayName": "Ink, hover",
+        "canonical": "#2c313c",
+        "tonalRamp": [
+          "oklch(15% 0.013 266)",
+          "oklch(26% 0.017 266)",
+          "oklch(38% 0.021 266)",
+          "oklch(49% 0.021 266)",
+          "oklch(61% 0.021 266)",
+          "oklch(72% 0.019 266)",
+          "oklch(84% 0.015 266)",
+          "oklch(95% 0.008 266)"
+        ]
+      },
+      "track-hover": {
+        "role": "neutral",
+        "displayName": "Track, hover",
+        "canonical": "#dfe2e7",
+        "tonalRamp": [
+          "oklch(15% 0.005 261)",
+          "oklch(26% 0.006 261)",
+          "oklch(38% 0.008 261)",
+          "oklch(49% 0.008 261)",
+          "oklch(61% 0.008 261)",
+          "oklch(72% 0.007 261)",
+          "oklch(84% 0.005 261)",
+          "oklch(95% 0.003 261)"
+        ]
+      },
+      "switch-text": {
+        "role": "neutral",
+        "displayName": "Switch text",
+        "canonical": "#4c515b",
+        "tonalRamp": [
+          "oklch(15% 0.011 264)",
+          "oklch(26% 0.014 264)",
+          "oklch(38% 0.018 264)",
+          "oklch(49% 0.018 264)",
+          "oklch(61% 0.018 264)",
+          "oklch(72% 0.016 264)",
+          "oklch(84% 0.012 264)",
+          "oklch(95% 0.007 264)"
+        ]
+      },
+      "disabled": {
+        "role": "neutral",
+        "displayName": "Disabled",
+        "canonical": "#686d77",
+        "tonalRamp": [
+          "oklch(15% 0.010 264)",
+          "oklch(26% 0.013 264)",
+          "oklch(38% 0.017 264)",
+          "oklch(49% 0.017 264)",
+          "oklch(61% 0.017 264)",
+          "oklch(72% 0.015 264)",
+          "oklch(84% 0.012 264)",
+          "oklch(95% 0.007 264)"
+        ]
+      },
+      "panel-text": {
+        "role": "neutral",
+        "displayName": "Panel text",
+        "canonical": "#b4b9c3",
+        "tonalRamp": [
+          "oklch(15% 0.009 264)",
+          "oklch(26% 0.012 264)",
+          "oklch(38% 0.015 264)",
+          "oklch(49% 0.015 264)",
+          "oklch(61% 0.015 264)",
+          "oklch(72% 0.014 264)",
+          "oklch(84% 0.011 264)",
+          "oklch(95% 0.006 264)"
+        ]
+      },
+      "panel-field": {
+        "role": "neutral",
+        "displayName": "Panel field",
+        "canonical": "#262a34",
+        "tonalRamp": [
+          "oklch(15% 0.012 268)",
+          "oklch(26% 0.015 268)",
+          "oklch(38% 0.019 268)",
+          "oklch(49% 0.019 268)",
+          "oklch(61% 0.019 268)",
+          "oklch(72% 0.017 268)",
+          "oklch(84% 0.013 268)",
+          "oklch(95% 0.008 268)"
+        ]
+      },
+      "panel-placeholder": {
+        "role": "neutral",
+        "displayName": "Panel placeholder",
+        "canonical": "#a0a6b1",
+        "tonalRamp": [
+          "oklch(15% 0.010 263)",
+          "oklch(26% 0.014 263)",
+          "oklch(38% 0.017 263)",
+          "oklch(49% 0.017 263)",
+          "oklch(61% 0.017 263)",
+          "oklch(72% 0.016 263)",
+          "oklch(84% 0.012 263)",
+          "oklch(95% 0.007 263)"
+        ]
+      },
+      "chart-second": {
+        "role": "neutral",
+        "displayName": "Chart second",
+        "canonical": "#9399a4",
+        "tonalRamp": [
+          "oklch(15% 0.011 263)",
+          "oklch(26% 0.014 263)",
+          "oklch(38% 0.018 263)",
+          "oklch(49% 0.018 263)",
+          "oklch(61% 0.018 263)",
+          "oklch(72% 0.016 263)",
+          "oklch(84% 0.012 263)",
+          "oklch(95% 0.007 263)"
+        ]
+      },
+      "chart-third": {
+        "role": "neutral",
+        "displayName": "Chart third",
+        "canonical": "#d3d6dc",
+        "tonalRamp": [
+          "oklch(15% 0.005 265)",
+          "oklch(26% 0.007 265)",
+          "oklch(38% 0.009 265)",
+          "oklch(49% 0.009 265)",
+          "oklch(61% 0.009 265)",
+          "oklch(72% 0.008 265)",
+          "oklch(84% 0.006 265)",
+          "oklch(95% 0.004 265)"
+        ]
+      },
+      "chart-grid": {
+        "role": "neutral",
+        "displayName": "Chart grid",
+        "canonical": "#e4e6ea",
+        "tonalRamp": [
+          "oklch(15% 0.003 265)",
+          "oklch(26% 0.005 265)",
+          "oklch(38% 0.006 265)",
+          "oklch(49% 0.006 265)",
+          "oklch(61% 0.006 265)",
+          "oklch(72% 0.005 265)",
+          "oklch(84% 0.004 265)",
+          "oklch(95% 0.002 265)"
+        ]
+      },
+      "chart-base": {
+        "role": "neutral",
+        "displayName": "Chart base",
+        "canonical": "#b9bdc5",
+        "tonalRamp": [
+          "oklch(15% 0.007 264)",
+          "oklch(26% 0.010 264)",
+          "oklch(38% 0.012 264)",
+          "oklch(49% 0.012 264)",
+          "oklch(61% 0.012 264)",
+          "oklch(72% 0.011 264)",
+          "oklch(84% 0.008 264)",
+          "oklch(95% 0.005 264)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The word Kruk in the logo only."
+      },
+      "big-number": {
+        "displayName": "Big number",
+        "purpose": "Lead number of a listing, sized by --w."
+      },
+      "figure-lead": {
+        "displayName": "Figure lead",
+        "purpose": "The one leading total in a group."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Totals on Stats and Admin."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Section titles in the left quarter."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Listing titles."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Nav, Filters button and chips."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text and table cells."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headings, field labels and hints."
+      }
+    },
+    "shadows": [
+      {
+        "name": "selected-option",
+        "value": "0 1px 3px rgb(13 15 20 / .16)",
+        "purpose": "The white selected part of a switch."
+      },
+      {
+        "name": "floating",
+        "value": "0 16px 40px rgb(13 15 20 / .22)",
+        "purpose": "Hover preview and flash message."
+      }
+    ],
+    "motion": [
+      {
+        "name": "chevron",
+        "value": "transform .2s cubic-bezier(.2, .8, .2, 1)",
+        "purpose": "Filters chevron turns when the panel opens."
+      },
+      {
+        "name": "busy",
+        "value": "opacity .2s .25s",
+        "purpose": "Old content dims only if loading takes longer than .25s."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "laptop",
+        "value": "1180px"
+      },
+      {
+        "name": "phone",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Filters Button",
+      "kind": "button",
+      "refersTo": "filter-button",
+      "description": "The one black button in the bar; opens the filter panel.",
+      "html": "<button type=\"button\" class=\"ds-filter\">Filters <svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 8l4 4 4-4\"/></svg></button>",
+      "css": ".ds-filter { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--color-ink, #0d0f14); color: #fff; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; } .ds-filter:hover { background: #2c313c; } .ds-filter:active { background: #2c313c; } .ds-filter:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; }"
+    },
+    {
+      "name": "Main Button",
+      "kind": "button",
+      "refersTo": "button-main",
+      "description": "Submits a form; one per form or task.",
+      "html": "<button type=\"button\" class=\"ds-btn-main\">Add alert</button>",
+      "css": ".ds-btn-main { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 38px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--color-ink, #0d0f14); color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; } .ds-btn-main:hover { background: #2c313c; } .ds-btn-main:active { background: #2c313c; } .ds-btn-main:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; } .ds-btn-main:disabled { background: #686d77; cursor: default; }"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Refresh, page steps and row actions.",
+      "html": "<button type=\"button\" class=\"ds-btn\">Next</button>",
+      "css": ".ds-btn { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 38px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--color-track, #eceef1); color: var(--color-ink, #0d0f14); font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; } .ds-btn:hover { background: #dfe2e7; } .ds-btn:active { background: #dfe2e7; } .ds-btn:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; } .ds-btn:disabled { background: var(--color-wash, #f3f4f6); color: #686d77; cursor: default; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "One active filter; pressing it removes the filter.",
+      "html": "<button type=\"button\" class=\"ds-chip\" aria-label=\"Remove filter: 2 rooms\">2 rooms <span class=\"ds-chip-x\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 6l8 8M14 6l-8 8\"/></svg></span></button>",
+      "css": ".ds-chip { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--color-ink, #0d0f14); font-size: 16px; font-weight: 500; cursor: pointer; } .ds-chip-x { display: inline-flex; color: var(--color-mid, #5b606b); } .ds-chip:hover, .ds-chip:active { background: var(--color-wash, #f3f4f6); } .ds-chip:hover .ds-chip-x { color: var(--color-ink, #0d0f14); } .ds-chip:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; }"
+    },
+    {
+      "name": "Switch",
+      "kind": "custom",
+      "refersTo": "switch",
+      "description": "Picks exactly one view, region or sort order.",
+      "html": "<div class=\"ds-switch\" role=\"group\" aria-label=\"View\"><button type=\"button\" aria-pressed=\"true\">Table</button><button type=\"button\" aria-pressed=\"false\">Cards</button><button type=\"button\" aria-pressed=\"false\">Map</button></div>",
+      "css": ".ds-switch { display: inline-flex; padding: 3px; border-radius: 6px; background: var(--color-track, #eceef1); } .ds-switch button { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; height: 34px; padding: 0 13px; border: 0; border-radius: 4px; background: transparent; color: #4c515b; font-size: 15px; font-weight: 500; cursor: pointer; } .ds-switch button:hover, .ds-switch button:active { color: var(--color-ink, #0d0f14); } .ds-switch button[aria-pressed=\"true\"] { background: #fff; color: var(--color-ink, #0d0f14); font-weight: 600; box-shadow: 0 1px 3px rgb(13 15 20 / .16); } .ds-switch button:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A labelled field on the white page.",
+      "html": "<label class=\"ds-label\">City <input class=\"ds-input\" type=\"text\" placeholder=\"Any\"></label>",
+      "css": ".ds-label { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: block; font-size: 13px; color: var(--color-mid, #5b606b); } .ds-input { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: block; box-sizing: border-box; width: 100%; min-height: 40px; margin-top: 4px; padding: 0 11px; border: 0; border-radius: 4px; background: var(--color-wash, #f3f4f6); color: var(--color-ink, #0d0f14); font-size: 16px; } .ds-input::placeholder { color: var(--color-mid, #5b606b); opacity: 1; } .ds-input:focus { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 0; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "The four pages; the current one is bold ink.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main\"><a href=\"#\" aria-current=\"page\">Properties</a><a href=\"#\">Deals</a><a href=\"#\">Favorites</a><a href=\"#\">Stats</a></nav>",
+      "css": ".ds-nav { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: flex; gap: 26px; font-size: 16px; line-height: 1; font-weight: 500; } .ds-nav a { padding: 8px 0 1px; color: var(--color-mid, #5b606b); text-decoration: none; } .ds-nav a:hover, .ds-nav a:active { color: var(--color-ink, #0d0f14); } .ds-nav a[aria-current] { color: var(--color-ink, #0d0f14); font-weight: 700; } .ds-nav a:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; }"
+    },
+    {
+      "name": "Listing Row",
+      "kind": "custom",
+      "description": "The signature: the number grows as the price falls below the local median.",
+      "html": "<div class=\"ds-row\" style=\"--w:0.33\"><span class=\"ds-pct\">+3%</span><span class=\"ds-big\">10 155</span><span class=\"ds-name\"><a class=\"ds-title\" href=\"#\">Title of the listing</a> <span class=\"ds-place\">City, District</span></span><span class=\"ds-price\">853 000</span></div><div class=\"ds-row\" style=\"--w:0.83\"><span class=\"ds-pct ds-good\">−22%</span><span class=\"ds-big\">8 000</span><span class=\"ds-name\"><a class=\"ds-title\" href=\"#\">Title of the listing</a> <span class=\"ds-place\">City, District</span></span><span class=\"ds-price\">400 000</span></div>",
+      "css": ".ds-row { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: grid; grid-template-columns: 52px 190px minmax(0, 1fr) auto; gap: 0 24px; align-items: baseline; padding: 7px 0; font-size: 15px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--color-ink, #0d0f14); } .ds-row:hover { background: var(--color-wash, #f3f4f6); } .ds-pct, .ds-place { color: var(--color-mid, #5b606b); } .ds-good { color: var(--color-ink, #0d0f14); font-weight: 600; } .ds-big { text-align: right; font-weight: 700; font-variant-numeric: normal; font-size: calc(22px + 46px * var(--w, .2)); letter-spacing: calc(-.012em - .028em * var(--w, .2)); line-height: .88; white-space: nowrap; } .ds-title { color: inherit; font-size: 17px; font-weight: 600; text-decoration: none; } .ds-title:hover, .ds-title:active { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; } .ds-price { font-size: 17px; font-weight: 500; } .ds-title:focus-visible { outline: 2px solid var(--color-ink, #0d0f14); outline-offset: 3px; }"
+    },
+    {
+      "name": "Tags",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "Black for New, soft grey for plain facts such as Rent.",
+      "html": "<span class=\"ds-tag\">New</span> <span class=\"ds-tag ds-tag-soft\">Rent</span>",
+      "css": ".ds-tag { font-family: \"Inter Tight\", ui-sans-serif, system-ui, sans-serif; display: inline-block; padding: 3px 6px 4px; border-radius: 2px; background: var(--color-ink, #0d0f14); color: #fff; font-size: 12px; font-weight: 600; line-height: 1; } .ds-tag-soft { background: var(--color-track, #eceef1); color: var(--color-ink, #0d0f14); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "One Big Number",
+    "overview": "Each listing leads with one number, usually zł/m². The further the price sits below the local median, the larger the number is drawn. Someone scrolling the page sees the cheap listings before reading a word.\n\nEverything else stays quiet so that size can carry meaning: Swiss, monochrome, left-aligned on one shared edge, with white space instead of lines and boxes. The first row of data starts high on the page. There is no hero, no intro text and no visible page title above it.\n\nThis replaced a page with so many links and filters that it was hard to tell what did what. The few controls that remain each have one job and one place. Keep it that way when adding a page.",
+    "keyCharacteristics": [
+      "One large number per listing, sized by data",
+      "Black, white and cool greys; photos bring the only colour",
+      "Left quarter for numbers and headings, the rest for content",
+      "No divider lines and no card boxes",
+      "One black Filters button, removable chips, one grey switch",
+      "All shared styling lives in `k-` classes in `assets/css/app.css`"
+    ],
+    "rules": [
+      {
+        "name": "The No Hue Rule",
+        "body": "No state, score, source or warning gets a hue. Use size, weight, an arrow, an icon or a word. \"Good\" is a heavier ink number, never green.",
+        "section": "colors"
+      },
+      {
+        "name": "The Black Means Act Rule",
+        "body": "A large black surface is either the main action or the open filter panel. One main button per form or task.",
+        "section": "colors"
+      },
+      {
+        "name": "The Aligned Digits Rule",
+        "body": "Body text uses tabular digits, so columns line up. `k-big` and `k-fig` switch to normal digits because large tabular digits look loose. Right-align number columns with `is-num`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plain Label Rule",
+        "body": "Labels are sentence case at normal tracking. No uppercase labels and no small heading above a heading.",
+        "section": "typography"
+      },
+      {
+        "name": "The High Table Rule",
+        "body": "Only the header and one bar may sit above the first row. Put explanations below the list or in a section note.",
+        "section": "layout"
+      },
+      {
+        "name": "The Four Links Rule",
+        "body": "The nav is Properties, Deals, Favorites, Stats. Admin is a small footer link. A new view of existing data is a switch option, not a fifth link.",
+        "section": "layout"
+      },
+      {
+        "name": "The No Lines Rule",
+        "body": "No borders, dividers, striped rows or boxes around content. If two things run together, add space. Chart scale lines and link underlines are the only lines.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Honest Size Rule",
+        "body": "Number size always comes from data. Never enlarge a number for decoration, and never use two big numbers on one listing.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do check for an existing `k-` class first. Add a new shared one to `app.css` under `@layer components`, with its 1180px and 860px behaviour.",
+      "Do use Tailwind utilities for one-off spacing and alignment, with the theme names (`text-mid`, `bg-wash`).",
+      "Do start content on the `--side` line and put the first row right under the bar.",
+      "Do keep `listing.js` and `listing_components.ex` in step when wording, formats or number sizing change.",
+      "Do give icon-only buttons an `aria-label` and extra meaning a text form (`sr-only`), as the star and opened rows do."
+    ],
+    "donts": [
+      "Don't add a hue, gradient, border, divider or card box.",
+      "Don't size a big number by taste. Set `--w` through `weight` or `scale`.",
+      "Don't add a fifth nav link, a second Filters button or a second switch to the bar.",
+      "Don't put a title block, summary tiles or help text above the first listing.",
+      "Don't show \"New\" while the list is sorted by age.",
+      "Don't use daisyUI, `@apply` or inline scripts. Scripts go in `assets/js`.",
+      "Don't set the word \"Kruk\" in the logo in Inter Tight, or tighten its letters."
+    ]
+  }
+}

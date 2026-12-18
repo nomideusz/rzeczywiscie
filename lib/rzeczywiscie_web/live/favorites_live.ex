@@ -1,6 +1,7 @@
 defmodule RzeczywiscieWeb.FavoritesLive do
   use RzeczywiscieWeb, :live_view
-  import RzeczywiscieWeb.Layouts
+  import RzeczywiscieWeb.Layouts, only: [app: 1]
+  import RzeczywiscieWeb.ListingComponents
   alias Rzeczywiscie.RealEstate
 
   require Logger
@@ -12,6 +13,7 @@ defmodule RzeczywiscieWeb.FavoritesLive do
 
     socket =
       socket
+      |> assign(:page_title, "Favorites, Kruk")
       |> assign(:user_id, user_id)
       |> assign(:favorites, favorites)
       |> assign(:sort_by, "added")
@@ -24,244 +26,107 @@ defmodule RzeczywiscieWeb.FavoritesLive do
   def render(assigns) do
     ~H"""
     <.app flash={@flash} current_path={@current_path}>
-    <div class="min-h-screen bg-base-200">
-      <!-- Header -->
-      <.property_page_header 
-        current_path={@current_path} 
-        title="Favorites" 
-        subtitle={"#{length(@favorites)} saved properties"}
-      >
-        <:actions>
-          <%= if length(@favorites) > 0 do %>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] font-bold uppercase tracking-wide opacity-50">Sort:</span>
-              <div class="flex border-2 border-base-content">
-                <button
-                  phx-click="sort"
-                  phx-value-by="added"
-                  class={"px-3 py-1 text-xs font-bold transition-colors cursor-pointer #{if @sort_by == "added", do: "bg-base-content text-base-100", else: "hover:bg-base-200"}"}
-                >
-                  Added
-                </button>
-                <button
-                  phx-click="sort"
-                  phx-value-by="price_asc"
-                  class={"px-3 py-1 text-xs font-bold border-l-2 border-base-content transition-colors cursor-pointer #{if @sort_by == "price_asc", do: "bg-base-content text-base-100", else: "hover:bg-base-200"}"}
-                >
-                  Price ↑
-                </button>
-                <button
-                  phx-click="sort"
-                  phx-value-by="price_desc"
-                  class={"px-3 py-1 text-xs font-bold border-l-2 border-base-content transition-colors cursor-pointer #{if @sort_by == "price_desc", do: "bg-base-content text-base-100", else: "hover:bg-base-200"}"}
-                >
-                  Price ↓
-                </button>
-                <button
-                  phx-click="sort"
-                  phx-value-by="area"
-                  class={"px-3 py-1 text-xs font-bold border-l-2 border-base-content transition-colors cursor-pointer #{if @sort_by == "area", do: "bg-base-content text-base-100", else: "hover:bg-base-200"}"}
-                >
-                  Area
-                </button>
-              </div>
-            </div>
-          <% end %>
-        </:actions>
-      </.property_page_header>
+      <h1 class="sr-only">Favorites</h1>
 
-      <!-- Summary Stats -->
-      <%= if length(@favorites) > 0 do %>
-        <div class="bg-base-100 border-b-2 border-base-content">
-          <div class="container mx-auto">
-            <div class="grid grid-cols-2 md:grid-cols-4 divide-x-2 divide-base-content">
-              <div class="p-3 text-center">
-                <div class="text-xl font-black text-primary"><%= length(@favorites) %></div>
-                <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Total</div>
-              </div>
-              <div class="p-3 text-center">
-                <div class="text-xl font-black text-info"><%= count_by_type(@favorites, "sprzedaż") %></div>
-                <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">For Sale</div>
-              </div>
-              <div class="p-3 text-center">
-                <div class="text-xl font-black text-warning"><%= count_by_type(@favorites, "wynajem") %></div>
-                <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">For Rent</div>
-              </div>
-              <div class="p-3 text-center">
-                <div class="text-xl font-black text-secondary"><%= format_total_value(@favorites) %></div>
-                <div class="text-[10px] font-bold uppercase tracking-wide opacity-60">Total Value</div>
-              </div>
-            </div>
-          </div>
+      <section class="k-bar is-plain" aria-label="Favorites">
+        <p class="k-count"><b>{length(@favorites)}</b> {if length(@favorites) == 1, do: "favorite", else: "favorites"}</p>
+        <p :if={@favorites != []} class="text-mid">{summary(@favorites)}</p>
+        <div :if={length(@favorites) > 1} class="k-switch" role="group" aria-label="Sort by">
+          <button
+            :for={{by, label} <- [{"added", "Added"}, {"price_asc", "Lowest price"}, {"price_desc", "Highest price"}, {"area", "Largest"}]}
+            type="button"
+            phx-click="sort"
+            phx-value-by={by}
+            aria-pressed={to_string(@sort_by == by)}
+          >
+            {label}
+          </button>
         </div>
-      <% end %>
+      </section>
 
-      <div class="container mx-auto px-4 py-6">
-        <%= if length(@favorites) == 0 do %>
-          <!-- Empty State -->
-          <div class="bg-base-100 border-2 border-base-content p-8 text-center">
-            <div class="text-6xl mb-4">💔</div>
-            <h3 class="text-xl font-black uppercase tracking-wide mb-2">No favorites yet</h3>
-            <p class="text-sm opacity-60 mb-6">Click the heart icon on any property to save it here.</p>
-            <a
-              href="/real-estate"
-              class="inline-block px-6 py-3 text-sm font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors"
-            >
-              Browse Properties
-            </a>
-          </div>
-        <% else %>
-          <!-- Favorites List -->
-          <div class="space-y-4">
-            <%= for favorite <- sort_favorites(@favorites, @sort_by) do %>
-              <div class="bg-base-100 border-2 border-base-content hover:border-primary transition-colors">
-                <div class="flex">
-                  <!-- Image -->
-                  <div class="w-32 md:w-48 flex-shrink-0 border-r-2 border-base-content bg-base-300">
-                    <%= if favorite.property.image_url do %>
-                      <img
-                        src={favorite.property.image_url}
-                        alt=""
-                        class="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    <% else %>
-                      <div class="w-full h-full min-h-[100px] flex items-center justify-center text-3xl opacity-30">
-                        🏠
-                      </div>
-                    <% end %>
-                  </div>
+      <div class="k-page">
+        <p :if={@favorites == []} class="k-empty">
+          Nothing saved yet. Press the star next to a listing to keep it here.
+          <.link href={~p"/real-estate"} class="k-link">Browse properties</.link>
+        </p>
 
-                  <!-- Content -->
-                  <div class="flex-1 p-4">
-                    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-                      <!-- Main Info -->
-                      <div class="flex-1 min-w-0">
-                        <!-- Title & Badges -->
-                        <div class="flex flex-wrap items-center gap-2 mb-2">
-                          <span class={"px-2 py-0.5 text-[10px] font-bold uppercase #{if favorite.property.source == "olx", do: "bg-primary/20 text-primary", else: "bg-secondary/20 text-secondary"}"}>
-                            <%= favorite.property.source %>
-                          </span>
-                          <%= if favorite.property.transaction_type do %>
-                            <span class={"px-2 py-0.5 text-[10px] font-bold #{if favorite.property.transaction_type == "sprzedaż", do: "bg-info/20 text-info", else: "bg-warning/20 text-warning"}"}>
-                              <%= favorite.property.transaction_type %>
-                            </span>
-                          <% end %>
-                          <%= if favorite.property.property_type do %>
-                            <span class="px-2 py-0.5 text-[10px] font-bold bg-base-200">
-                              <%= favorite.property.property_type %>
-                            </span>
-                          <% end %>
-                        </div>
+        <ul class="k-list">
+          <li :for={favorite <- sort_favorites(@favorites, @sort_by)} id={"favorite-#{favorite.id}"} class="k-item">
+            <% p = favorite.property %>
+            <p class="k-lead">
+              <span class="k-big" style={"--w: #{weight(p.price_vs_median)}"}>{group(per_sqm(p))}</span>
+              <small>zł/m²{if p.price_vs_median, do: ", #{signed(p.price_vs_median)} vs median"}</small>
+            </p>
+            <div class="k-body min-w-0">
+              <p class="k-title">
+                <a href={p.url} target="_blank" rel="noopener">{p.title}</a>
+                <span :if={!p.active} class="k-tag is-soft inline-block">Offline</span>
+              </p>
+              <p class="k-place">{place(p)}</p>
 
-                        <h2 class="font-bold text-lg leading-tight line-clamp-2 mb-2">
-                          <%= favorite.property.title %>
-                        </h2>
-
-                        <!-- Location -->
-                        <div class="text-sm opacity-60 mb-3">
-                          <%= favorite.property.city || "—" %><%= if favorite.property.district, do: " · #{favorite.property.district}" %>
-                        </div>
-
-                        <!-- Stats Grid -->
-                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                          <div>
-                            <div class="text-[10px] font-bold uppercase tracking-wide opacity-50">Price</div>
-                            <div class="font-black text-lg"><%= format_price(favorite.property.price) %></div>
-                          </div>
-                          <%= if favorite.property.area_sqm do %>
-                            <div>
-                              <div class="text-[10px] font-bold uppercase tracking-wide opacity-50">Area</div>
-                              <div class="font-bold"><%= Decimal.round(favorite.property.area_sqm, 0) %> m²</div>
-                            </div>
-                          <% end %>
-                          <%= if favorite.property.price && favorite.property.area_sqm do %>
-                            <div>
-                              <div class="text-[10px] font-bold uppercase tracking-wide opacity-50">Price/m²</div>
-                              <div class="font-bold text-sm"><%= format_price_per_sqm(favorite.property.price, favorite.property.area_sqm) %></div>
-                            </div>
-                          <% end %>
-                          <%= if favorite.property.rooms do %>
-                            <div>
-                              <div class="text-[10px] font-bold uppercase tracking-wide opacity-50">Rooms</div>
-                              <div class="font-bold"><%= favorite.property.rooms %></div>
-                            </div>
-                          <% end %>
-                        </div>
-
-                        <!-- Notes Section -->
-                        <div class="mt-3 pt-3 border-t border-base-content/20">
-                          <%= if @editing_notes == favorite.id do %>
-                            <form phx-submit="save_notes" class="flex gap-2">
-                              <input type="hidden" name="favorite_id" value={favorite.id} />
-                              <input
-                                type="text"
-                                name="notes"
-                                value={favorite.notes || ""}
-                                placeholder="Add a note..."
-                                class="flex-1 px-2 py-1 text-sm border-2 border-base-content bg-base-100 focus:border-primary focus:outline-none"
-                                autofocus
-                              />
-                              <button type="submit" class="px-3 py-1 text-xs font-bold bg-primary text-primary-content">
-                                Save
-                              </button>
-                              <button type="button" phx-click="cancel_edit" class="px-3 py-1 text-xs font-bold border border-base-content">
-                                Cancel
-                              </button>
-                            </form>
-                          <% else %>
-                            <div class="flex items-center gap-2">
-                              <span class="text-[10px] font-bold uppercase tracking-wide opacity-50">Notes:</span>
-                              <%= if favorite.notes do %>
-                                <span class="text-sm"><%= favorite.notes %></span>
-                              <% else %>
-                                <span class="text-sm opacity-40 italic">No notes</span>
-                              <% end %>
-                              <button
-                                phx-click="edit_notes"
-                                phx-value-id={favorite.id}
-                                class="text-xs opacity-50 hover:opacity-100 cursor-pointer"
-                              >
-                                ✏️
-                              </button>
-                            </div>
-                          <% end %>
-                        </div>
-
-                        <div class="text-[10px] opacity-40 mt-2">
-                          Saved <%= format_date(favorite.inserted_at) %>
-                        </div>
-                      </div>
-
-                      <!-- Actions -->
-                      <div class="flex md:flex-col gap-2">
-                        <a
-                          href={favorite.property.url}
-                          target="_blank"
-                          rel="noopener"
-                          class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-base-content hover:bg-base-content hover:text-base-100 transition-colors text-center"
-                        >
-                          View ↗
-                        </a>
-                        <button
-                          phx-click="remove_favorite"
-                          phx-value-id={favorite.property.id}
-                          class="px-4 py-2 text-xs font-bold uppercase tracking-wide border-2 border-error text-error hover:bg-error hover:text-error-content transition-colors cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <form
+                :if={@editing_notes == favorite.id}
+                id={"notes-#{favorite.id}"}
+                phx-submit="save_notes"
+                class="mt-2 flex max-w-xl flex-wrap items-end gap-2"
+              >
+                <input type="hidden" name="favorite_id" value={favorite.id} />
+                <label class="k-label min-w-40 flex-1">
+                  Note
+                  <input type="text" name="notes" value={favorite.notes} class="k-input" phx-mounted={Phoenix.LiveView.JS.focus()} />
+                </label>
+                <button type="submit" class="k-btn is-main !min-h-10">Save</button>
+                <button type="button" class="k-btn !min-h-10" phx-click="cancel_edit">Cancel</button>
+              </form>
+              <div :if={@editing_notes != favorite.id} class="mt-2 max-w-[68ch]">
+                <p :if={favorite.notes not in [nil, ""]} class="break-words">{favorite.notes}</p>
+                <p class="mt-1 flex gap-5">
+                  <button type="button" class="k-link !font-medium" phx-click="edit_notes" phx-value-id={favorite.id}>
+                    {if favorite.notes in [nil, ""], do: "Add a note", else: "Edit note"}
+                  </button>
+                  <button type="button" class="k-link !font-medium" phx-click="remove_favorite" phx-value-id={p.id}>
+                    Remove
+                  </button>
+                </p>
               </div>
-            <% end %>
-          </div>
-        <% end %>
+            </div>
+            <.photo src={p.image_url} />
+            <div class="k-facts">
+              <.price_line property={p} />
+              <p>{facts(p)}</p>
+              <p><.source_link url={p.url} source={p.source} /></p>
+              <p>Saved {Calendar.strftime(favorite.inserted_at, "%Y-%m-%d")}</p>
+            </div>
+          </li>
+        </ul>
       </div>
-    </div>
     </.app>
     """
+  end
+
+  # "3 for sale worth 2 140 000 zł, 1 for rent"
+  defp summary(favorites) do
+    sale = Enum.filter(favorites, &(&1.property.transaction_type == "sprzedaż"))
+    rent = Enum.count(favorites, &(&1.property.transaction_type == "wynajem"))
+
+    total =
+      sale
+      |> Enum.map(&(&1.property.price || Decimal.new(0)))
+      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+
+    [sale != [] && "#{length(sale)} for sale worth #{zloty(total)}", rent > 0 && "#{rent} for rent"]
+    |> Enum.filter(& &1)
+    |> Enum.join(", ")
+  end
+
+  defp facts(p) do
+    [
+      p.area_sqm && "#{group(p.area_sqm)} m²",
+      p.rooms && plural(p.rooms, "room"),
+      p.property_type && type_name(p.property_type)
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(", ")
   end
 
   @impl true
@@ -327,34 +192,6 @@ defmodule RzeczywiscieWeb.FavoritesLive do
   end
   defp sort_favorites(favorites, _), do: favorites
 
-  defp count_by_type(favorites, type) do
-    Enum.count(favorites, fn f -> f.property.transaction_type == type end)
-  end
-
-  defp format_total_value(favorites) do
-    total = favorites
-      |> Enum.filter(fn f -> f.property.transaction_type == "sprzedaż" && f.property.price end)
-      |> Enum.reduce(Decimal.new(0), fn f, acc -> Decimal.add(acc, f.property.price) end)
-
-    cond do
-      Decimal.compare(total, Decimal.new(1_000_000)) == :gt ->
-        "#{Decimal.round(Decimal.div(total, Decimal.new(1_000_000)), 1)}M zł"
-      Decimal.compare(total, Decimal.new(1_000)) == :gt ->
-        "#{Decimal.round(Decimal.div(total, Decimal.new(1_000)), 0)}K zł"
-      true ->
-        "#{Decimal.round(total, 0)} zł"
-    end
-  end
-
-  defp format_price_per_sqm(price, area) do
-    if price && area && Decimal.compare(area, Decimal.new(0)) == :gt do
-      per_sqm = Decimal.div(price, area) |> Decimal.round(0)
-      "#{per_sqm} zł"
-    else
-      "—"
-    end
-  end
-
   defp get_or_create_user_id(socket) do
     # Priority: user_agent (most persistent) > peer IP > fallback
     user_id = get_user_agent_id(socket) || get_peer_ip_id(socket) || get_fallback_id()
@@ -399,31 +236,5 @@ defmodule RzeczywiscieWeb.FavoritesLive do
       |> Base.encode16()
     Logger.debug("Favorites page - Using fallback random ID: #{user_id}")
     user_id
-  end
-
-  defp format_price(nil), do: "—"
-
-  defp format_price(price) do
-    rounded = Decimal.round(price, 0) |> Decimal.to_integer()
-
-    cond do
-      rounded >= 1_000_000 ->
-        "#{Float.round(rounded / 1_000_000, 1)}M zł"
-      rounded >= 1_000 ->
-        formatted = rounded
-          |> Integer.to_string()
-          |> String.reverse()
-          |> String.replace(~r/(\d{3})(?=\d)/, "\\1 ")
-          |> String.reverse()
-        "#{formatted} zł"
-      true ->
-        "#{rounded} zł"
-    end
-  rescue
-    _ -> "#{price} zł"
-  end
-
-  defp format_date(datetime) do
-    Calendar.strftime(datetime, "%Y-%m-%d %H:%M")
   end
 end

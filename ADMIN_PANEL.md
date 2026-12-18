@@ -54,7 +54,7 @@ Searchable, paginated table of **all** properties (including inactive):
 - Per-row: open source listing, Activate/Deactivate, Delete (with confirm)
 - 20 rows per page
 
-## Quick Links
+## Tools
 
-Shortcuts to `/real-estate`, `/hot-deals`, `/llm-results`, `/stats`, and the
-Phoenix LiveDashboard (`/dev/dashboard`, dev only).
+Links to the URL inspector (`/url-inspector`) and, in development, the Phoenix
+LiveDashboard (`/dev/dashboard`).

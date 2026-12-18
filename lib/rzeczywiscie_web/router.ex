@@ -46,35 +46,19 @@ defmodule RzeczywiscieWeb.Router do
   scope "/", RzeczywiscieWeb do
     pipe_through :browser
 
+    get "/", RedirectController, :properties
+
+    # Hot Deals and LLM Analysis became one Deals page; old links keep working
+    get "/hot-deals", RedirectController, :deals
+    get "/llm-results", RedirectController, :ai_deals
+
     live_session :default, on_mount: {RzeczywiscieWeb.Live.Hooks, :set_current_path} do
-      live "/", HomeLive
-      live "/example", ExampleLive
-      live "/draw", DrawingBoardLive
-      live "/kanban", KanbanBoardLive
-      live "/counter", PersistentCounterLive
-      live "/pixels", PixelCanvasLive
-      live "/friends", FriendsLive
-      live "/friends/my-photos", UserPhotosLive
-      live "/friends/:room", FriendsLive
       live "/real-estate", RealEstateLive
       live "/favorites", FavoritesLive
       live "/stats", StatsLive
-      live "/hot-deals", HotDealsLive
-      live "/llm-results", LLMResultsLive
+      live "/deals", DealsLive
       live "/url-inspector", UrlInspectorLive
-
-      # Life Planning Routes (old)
-      live "/life-old", LifeDashboardLive
-      live "/life-old/projects/:id", LifeProjectLive
-      live "/life-old/check-in", LifeCheckinLive
-      live "/life-old/weekly-review", WeeklyReviewLive
-      live "/life-old/progress", ProgressDashboardLive
-
-      # Life Reboot - Personalized Life Management
-      live "/life", LifeRebootLive
     end
-
-    get "/kanban/image/:card_id", KanbanImageController, :show
   end
 
   scope "/", RzeczywiscieWeb do
@@ -86,7 +70,6 @@ defmodule RzeczywiscieWeb.Router do
         {RzeczywiscieWeb.Live.Hooks, :require_admin}
       ] do
       live "/admin", AdminLive
-      live "/friends/admin", FriendsAdminLive
     end
   end
 

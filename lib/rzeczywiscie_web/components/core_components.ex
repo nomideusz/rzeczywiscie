@@ -58,34 +58,18 @@ defmodule RzeczywiscieWeb.CoreComponents do
       phx-mounted={JS.transition("duration-300") |> JS.dispatch("phx:flash-mounted", to: "##{@id}")}
       phx-hook="FlashAutoClose"
       role="alert"
-      class="fixed top-20 right-4 left-4 sm:left-auto z-50"
+      class="k-flash"
       {@rest}
     >
-      <div class={[
-        "flex items-start gap-2 sm:gap-3 sm:w-80 p-3 sm:p-4 border-2 shadow-lg bg-white",
-        @kind == :info && "border-info text-info",
-        @kind == :error && "border-error text-error"
-      ]}>
-        <div class={[
-          "flex-shrink-0 w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center text-xs sm:text-sm font-black",
-          @kind == :info && "bg-info text-info-content",
-          @kind == :error && "bg-error text-error-content"
-        ]}>
-          <span :if={@kind == :info}>✓</span>
-          <span :if={@kind == :error}>!</span>
-        </div>
-        <div class="flex-1 min-w-0 overflow-hidden">
-          <p :if={@title} class="text-xs font-bold uppercase tracking-wide mb-1 truncate">{@title}</p>
-          <p class="text-xs sm:text-sm font-medium break-words">{msg}</p>
-        </div>
-        <button
-          type="button"
-          class="flex-shrink-0 p-1 hover:bg-base-content/10 transition-colors cursor-pointer"
-          aria-label={gettext("close")}
-        >
-          <.icon name="hero-x-mark" class="size-4" />
-        </button>
+      <.icon :if={@kind == :info} name="hero-check-mini" class="mt-px size-5 shrink-0" />
+      <.icon :if={@kind == :error} name="hero-exclamation-triangle-mini" class="mt-px size-5 shrink-0" />
+      <div class="min-w-0 break-words">
+        <p :if={@title} class="font-bold">{@title}</p>
+        <p>{msg}</p>
       </div>
+      <button type="button" class="shrink-0 p-0.5" aria-label={gettext("close")}>
+        <.icon name="hero-x-mark-mini" class="size-4" />
+      </button>
     </div>
     """
   end
@@ -105,11 +89,11 @@ defmodule RzeczywiscieWeb.CoreComponents do
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
+    variants = %{"primary" => "is-main", nil => nil}
 
     assigns =
       assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
+        ["k-btn", Map.fetch!(variants, assigns[:variant])]
       end)
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
@@ -196,17 +180,17 @@ defmodule RzeczywiscieWeb.CoreComponents do
       end)
 
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-3">
       <label>
         <input type="hidden" name={@name} value="false" disabled={@rest[:disabled]} />
-        <span class="label">
+        <span class="k-label">
           <input
             type="checkbox"
             id={@id}
             name={@name}
             value="true"
             checked={@checked}
-            class={@class || "checkbox checkbox-sm"}
+            class={@class || "size-4"}
             {@rest}
           />{@label}
         </span>
@@ -218,13 +202,13 @@ defmodule RzeczywiscieWeb.CoreComponents do
 
   def input(%{type: "select"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-3">
       <label>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="k-label">{@label}</span>
         <select
           id={@id}
           name={@name}
-          class={[@class || "w-full select", @errors != [] && (@error_class || "select-error")]}
+          class={[@class || "k-input", @errors != [] && (@error_class || "outline-2 outline-ink")]}
           multiple={@multiple}
           {@rest}
         >
@@ -239,15 +223,15 @@ defmodule RzeczywiscieWeb.CoreComponents do
 
   def input(%{type: "textarea"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-3">
       <label>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="k-label">{@label}</span>
         <textarea
           id={@id}
           name={@name}
           class={[
-            @class || "w-full textarea",
-            @errors != [] && (@error_class || "textarea-error")
+            @class || "k-input",
+            @errors != [] && (@error_class || "outline-2 outline-ink")
           ]}
           {@rest}
         >{Phoenix.HTML.Form.normalize_value("textarea", @value)}</textarea>
@@ -260,17 +244,17 @@ defmodule RzeczywiscieWeb.CoreComponents do
   # All other inputs text, datetime-local, url, password, etc. are handled here...
   def input(assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-3">
       <label>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class="k-label">{@label}</span>
         <input
           type={@type}
           name={@name}
           id={@id}
           value={Phoenix.HTML.Form.normalize_value(@type, @value)}
           class={[
-            @class || "w-full input",
-            @errors != [] && (@error_class || "input-error")
+            @class || "k-input",
+            @errors != [] && (@error_class || "outline-2 outline-ink")
           ]}
           {@rest}
         />
@@ -283,7 +267,7 @@ defmodule RzeczywiscieWeb.CoreComponents do
   # Helper used by inputs to generate form errors
   defp error(assigns) do
     ~H"""
-    <p class="mt-1.5 flex gap-2 items-center text-sm text-error">
+    <p class="mt-1.5 flex gap-2 items-center text-sm font-semibold">
       <.icon name="hero-exclamation-circle" class="size-5" />
       {render_slot(@inner_block)}
     </p>
@@ -304,7 +288,7 @@ defmodule RzeczywiscieWeb.CoreComponents do
         <h1 class="text-lg font-semibold leading-8">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={@subtitle != []} class="text-sm text-mid">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -345,7 +329,7 @@ defmodule RzeczywiscieWeb.CoreComponents do
       end
 
     ~H"""
-    <table class="table table-zebra">
+    <table class="k-grid">
       <thead>
         <tr>
           <th :for={col <- @col}>{col[:label]}</th>
@@ -392,9 +376,9 @@ defmodule RzeczywiscieWeb.CoreComponents do
 
   def list(assigns) do
     ~H"""
-    <ul class="list">
-      <li :for={item <- @item} class="list-row">
-        <div class="list-col-grow">
+    <ul class="grid gap-3">
+      <li :for={item <- @item}>
+        <div>
           <div class="font-bold">{item.title}</div>
           <div>{render_slot(item)}</div>
         </div>
@@ -422,7 +406,7 @@ defmodule RzeczywiscieWeb.CoreComponents do
       <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
   """
   attr :name, :string, required: true
-  attr :class, :string, default: "size-4"
+  attr :class, :any, default: "size-4"
 
   def icon(%{name: "hero-" <> _} = assigns) do
     ~H"""

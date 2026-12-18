@@ -8,11 +8,10 @@
     <!-- PWA Meta Tags -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Life" />
-    <meta name="theme-color" content="#171717" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/images/life-icon.svg" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" type="image/svg+xml" href={~p"/images/raven.svg"} />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-tight-latin.woff2" crossorigin />
     <script
       src="https://rybit.picarro.info/api/script.js"
       data-site-id="5"
@@ -21,15 +20,11 @@
       defer
     >
     </script>
-    <.live_title default="Kruk" suffix=" · Live Apps">
+    <.live_title default="Kruk">
       {assigns[:page_title]}
     </.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
-    </script>
-    <script>
-      // Force light mode only
-      document.documentElement.setAttribute("data-theme", "light");
     </script>
   </head>
   <body>

@@ -1,16 +1,20 @@
 defmodule RzeczywiscieWeb.RealEstateLive do
   use RzeczywiscieWeb, :live_view
-  import RzeczywiscieWeb.Layouts
+  import RzeczywiscieWeb.Layouts, only: [app: 1]
 
   require Logger
   alias Rzeczywiscie.RealEstate
   alias Rzeczywiscie.RealEstate.Voivodeships
   alias Rzeczywiscie.Services.AirQuality
 
+  # What the filter panel can send; anything else is ignored
+  @filter_keys ~w(search voivodeship city min_price max_price min_area max_area rooms
+                  source transaction_type property_type)a
+
   # Temporary assigns: properties don't accumulate in LiveView state
   # This saves memory as they're cleared after each render
   @impl true
-  def mount(_params, session, socket) do
+  def mount(_params, _session, socket) do
     # Subscribe to real-time updates
     if connected?(socket) do
       RealEstate.subscribe()
@@ -21,6 +25,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
 
     socket =
       socket
+      |> assign(:page_title, "Properties, Kruk")
       |> assign(:user_id, user_id)
       |> assign(:filters, %{})
       |> assign(:sort_column, "inserted_at")
@@ -50,15 +55,8 @@ defmodule RzeczywiscieWeb.RealEstateLive do
             total_count: @total_count,
             total_pages: @total_pages
           },
-          stats: %{
-            total_count: @total_count,
-            with_coords: @total_with_coords,
-            with_aqi: @total_with_aqi
-          },
           voivodeships: Voivodeships.select_options(),
-          selected_voivodeship: @selected_voivodeship,
-          map_center: @map_center,
-          user_id: @user_id
+          map_center: @map_center
         }}
         socket={@socket}
       />
@@ -70,11 +68,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
   def handle_event("filters_changed", filters, socket) do
     Logger.debug("Filters changed: #{inspect(filters)}")
 
-    # Convert string keys to atoms and parse values
-    parsed_filters =
-      filters
-      |> Enum.map(fn {k, v} -> {String.to_atom(k), v} end)
-      |> Enum.into(%{})
+    parsed_filters = for key <- @filter_keys, value = filters[Atom.to_string(key)], into: %{}, do: {key, value}
 
     socket =
       socket
@@ -109,6 +103,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
       socket
       |> assign(:sort_column, column)
       |> assign(:sort_direction, direction)
+      |> assign(:page, 1)
       |> load_properties(load_map: socket.assigns.map_loaded)
 
     {:noreply, socket}
@@ -144,26 +139,24 @@ defmodule RzeczywiscieWeb.RealEstateLive do
       is_favorited = RealEstate.is_favorited?(property_id, user_id)
       Logger.info("Current favorited status: #{is_favorited}")
 
-      {result_message, new_status} = if is_favorited do
+      new_status = if is_favorited do
         {count, _} = RealEstate.remove_favorite(property_id, user_id)
         Logger.info("Removed from favorites (deleted #{count} rows)")
-        {"Removed from favorites", false}
+        false
       else
         case RealEstate.add_favorite(property_id, user_id) do
           {:ok, favorite} ->
             Logger.info("Added to favorites: #{inspect(favorite)}")
-            {"Added to favorites", true}
+            true
           {:error, changeset} ->
             Logger.warning("Failed to add favorite: #{inspect(changeset.errors)}")
-            {"Already in favorites", true}
+            true
         end
       end
 
       # Send lightweight update to client instead of reloading all properties
       socket =
-        socket
-        |> put_flash(:info, result_message)
-        |> push_event("favorite-updated", %{
+        push_event(socket, "favorite-updated", %{
           property_id: property_id,
           is_favorited: new_status
         })
@@ -175,7 +168,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
       e ->
         Logger.error("Error toggling favorite: #{inspect(e)}")
         Logger.error("Stacktrace: #{Exception.format_stacktrace(__STACKTRACE__)}")
-        {:noreply, put_flash(socket, :error, "Failed to update favorites. Please check logs.")}
+        {:noreply, put_flash(socket, :error, "The favorite was not saved. Try again.")}
     end
   end
 
@@ -213,7 +206,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
     end
   end
 
-  defp load_properties(socket, opts \\ []) do
+  defp load_properties(socket, opts) do
     load_map = Keyword.get(opts, :load_map, true)
     filters = Map.get(socket.assigns, :filters, %{})
     sort_column = Map.get(socket.assigns, :sort_column, "inserted_at")
@@ -248,12 +241,10 @@ defmodule RzeczywiscieWeb.RealEstateLive do
     # AQI comes from one batched cache query — never a per-row query or
     # an in-band external API call.
     aqi_map = AirQuality.get_aqi_map(properties)
-    serialized_properties = serialize_properties(properties, favorited_ids, aqi_map: aqi_map)
+    price_drops = RealEstate.recent_price_drops(Enum.map(properties, & &1.id))
 
-    # Always calculate global stats from database (not from loaded properties)
-    filter_keyword = Keyword.new(Map.to_list(filters))
-    with_coords = RealEstate.count_properties_with_coordinates(filter_keyword)
-    with_aqi = RealEstate.count_properties_with_aqi(filter_keyword)
+    serialized_properties =
+      serialize_properties(properties, favorited_ids, aqi_map: aqi_map, price_drops: price_drops)
 
     # Conditionally load map properties (deferred until user switches to map view)
     serialized_map_properties = if load_map do
@@ -282,18 +273,13 @@ defmodule RzeczywiscieWeb.RealEstateLive do
     |> assign(:all_map_properties, serialized_map_properties)
     |> assign(:total_count, total_count)
     |> assign(:total_pages, ceil(total_count / page_size))
-    |> assign(:total_with_coords, with_coords)
-    |> assign(:total_with_aqi, with_aqi)
   end
 
-  # Which region the user is looking at: drives the header subtitle and the
-  # map's fallback center (the map itself fits bounds once markers exist)
+  # The map centers on the chosen region until it has markers to fit
   defp assign_region(socket, filters) do
     region = Voivodeships.get(Map.get(filters, :voivodeship))
 
-    socket
-    |> assign(:selected_voivodeship, region && region.name)
-    |> assign(:map_center, (region || Voivodeships.default()).center)
+    assign(socket, :map_center, (region || Voivodeships.default()).center)
   end
 
   defp load_map_properties(socket) do
@@ -301,8 +287,9 @@ defmodule RzeczywiscieWeb.RealEstateLive do
     load_properties(socket, load_map: true)
   end
 
-  defp serialize_properties(properties, favorited_ids, opts \\ []) do
+  defp serialize_properties(properties, favorited_ids, opts) do
     aqi_map = Keyword.get(opts, :aqi_map, %{})
+    price_drops = Keyword.get(opts, :price_drops, %{})
 
     Enum.map(properties, fn property ->
       aqi_data = AirQuality.property_aqi_from_map(aqi_map, property)
@@ -335,6 +322,7 @@ defmodule RzeczywiscieWeb.RealEstateLive do
         active: property.active,
         price_vs_median: property.price_vs_median,
         price_median_n: property.price_median_n,
+        price_drop: price_drops[property.id],
         last_seen_at: serialize_datetime(property.last_seen_at),
         inserted_at: serialize_datetime(property.inserted_at),
         updated_at: serialize_datetime(property.updated_at),
